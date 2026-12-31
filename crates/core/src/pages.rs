@@ -258,7 +258,8 @@ pub(crate) fn page_icon(p: Page) -> char {
 }
 
 /// Ayarlarda arama: (sayfa, Türkçe, İngilizce)
-const FIND: [(Page, &str, &str); 85] = [
+const FIND: [(Page, &str, &str); 93] = [
+    (Page::Look, "Renk düzeni, çok renkli kutular", "Colour scheme, multicolour tiles"), (Page::Look, "Benim temalarım, tema sakla", "My themes, save theme"), (Page::Look, "Renk geçişi", "Colour blend"), (Page::Back, "Fotoğrafı karart", "Dim photo"), (Page::Bars, "Orta tuş, sağ tuş, alt çubuk rengi", "Middle key, right key, bottom bar colour"), (Page::Bars, "Saatin yeri, tarih", "Clock position, date"), (Page::Layouts, "Yedek al, geri yükle", "Back up, restore"), (Page::Tiles, "Ad boyu", "Name size"),
     (Page::About, "Güncelleme, yeni sürüm", "Update, new version"), (Page::About, "Hakkında, GitHub, açık kaynak", "About, GitHub, open source"), (Page::About, "Bağış, kahve ısmarla", "Donate, buy a coffee"),
     (Page::Gallery, "Altın fiyatı, tarihte bugün", "Gold price, on this day"), (Page::Gallery, "Pil grafiği, hava grafiği", "Battery graph, weather graph"), (Page::Gallery, "Yapraklı saat, fotoğraflı saat", "Flip clock, photo clock"),
     (Page::Back, "Kar, yağmur, havai fişek efekti", "Snow, rain, fireworks effect"), (Page::Back, "Dokunma efekti", "Touch effect"), (Page::Faces, "Uygulama animasyonları", "App animations"),
@@ -366,10 +367,10 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
                 }
                 u.y += 14.0 * s;
             }
-            let theme = THEMES.iter().find(|p| p.2 == c.accent && p.3 == c.dark && p.4 == c.bg).map_or("", |p| l(p.0, p.1)).to_string();
+            let theme = THEMES.iter().find(|p| p.2 == c.accent && p.3 == c.dark && p.4 == c.bg && p.8 == c.palette).map_or("", |p| l(p.0, p.1)).to_string();
             let color = ACCENTS.get(c.accent).map_or(l("Kendi rengim", "My own"), |x| l(x.0, ACCENTS_EN[c.accent]));
             let look = if theme.is_empty() { color.to_string() } else { theme };
-            let bg = backgrounds()[c.bg.min(10) as usize];
+            let bg = backgrounds()[c.bg.min(11) as usize];
             let effect = effects()[c.flip.min(6) as usize];
             let menu = if c.drawer == 1 { l("Alttan", "Bottom") } else { l("Sağda", "Right") };
             let engine = crate::feed::ENGINES[(c.engine as usize).min(crate::feed::ENGINES.len() - 1)].0;
@@ -419,6 +420,10 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
                 u.y += 10.0 * s;
                 u.button(cv, l("önceki düzene dön", "bring back previous layout"), "", Set::Undo);
             }
+            u.y += 10.0 * s;
+            u.head(cv, l("Yedek", "Backup"));
+            u.button(cv, l("yedeği panoya kopyala", "copy a backup"), l("Ana sayfan, notların, ayarların, grupların ve temaların tek bir metin olur. Kendine mesaj at ya da bir nota yapıştır. API anahtarın ve bildirimlerin içinde yoktur.", "Your home page, notes, settings, groups and themes become one text. Send it to yourself or paste it into a note. It has no API keys and no notifications."), Set::Backup);
+            u.button(cv, l("panodaki yedeği geri yükle", "restore from clipboard"), l("Önce yedek metninin tamamını kopyala. Şimdiki düzen \"önceki düzene dön\" ile geri gelir.", "Copy the whole backup text first. \"Bring back previous layout\" undoes the home page."), Set::Unpack);
         }
         Page::Look => {
             u.head(cv, l("Hazır temalar", "Themes"));
@@ -434,7 +439,9 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
                 let was = (cv.shape, cv.shine);
                 (cv.shape, cv.shine) = (p.5, p.6 == 1);
                 let k = (h - 34.0 * s) / 2.0;
-                for (x, y, z) in [(0.0, 0.0, 2.0), (2.2, 0.0, 1.0), (2.2, 1.1, 1.0), (3.3, 0.0, 2.0)] {
+                let many = (p.8 as usize).checked_sub(1).map(|k| crate::style::PALETTES[k].2.map(Color::hex));
+                for (n, (x, y, z)) in [(0.0, 0.0, 2.0), (2.2, 0.0, 1.0), (2.2, 1.1, 1.0), (3.3, 0.0, 2.0)].into_iter().enumerate() {
+                    let acc = many.map_or(acc, |m| m[n]);
                     let q = Rect::new(r.x + 8.0 * s + x * k * 0.52, r.y + 8.0 * s + y * k * 0.52, z * k * 0.52, z * k * 0.52);
                     cv.tile(q, 4.0 * s, acc.a(p.7), None);
                 }
@@ -443,7 +450,59 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
                 cv.hit(r, hit);
                 cv.restore();
             }
-            u.y += 3.0 * (h + g);
+            u.y += THEMES.len().div_ceil(3) as f32 * (h + g) + 10.0 * s;
+            u.head(cv, l("Benim temalarım", "My themes"));
+            for i in 0..crate::style::SLOTS {
+                let r = Rect::new(m + i as f32 * (w + g), u.y, w, 62.0 * s);
+                let hit = Hit::Set(Set::Mine(i, false));
+                pose(a, cv, r, hit);
+                match &a.mine[i] {
+                    Some(v) => {
+                        let z = crate::style::dress(c, v);
+                        let acc = z.accent(a.today());
+                        cv.rect(r, if z.dark { Color::hex(0x101010) } else { Color::hex(0xf4f4f4) }.mix(acc, 0.25));
+                        let p = crate::style::palette(&z).unwrap_or([acc; 5]);
+                        for (k, c) in p.iter().enumerate() {
+                            let q = (r.w - 16.0 * s) / 5.0;
+                            cv.rect(Rect::new(r.x + 8.0 * s + k as f32 * q, r.y + 8.0 * s, q - 2.0 * s, 22.0 * s), *c);
+                        }
+                        cv.text_fit(&format!("{} {}", l("Temam", "Mine"), i + 1), r.x + 8.0 * s, r.y + 52.0 * s, Light, 14.0 * s, if z.dark { WHITE } else { Color::hex(0x111111) }, w - 12.0 * s);
+                    }
+                    None => {
+                        cv.frame(r, 1.4 * s, t.line);
+                        cv.icon(ic::ADD, r.cx(), r.y + 23.0 * s, 24.0 * s, t.dim);
+                        let x = l("sakla", "save");
+                        let tw = cv.measure(x, Light, 14.0 * s);
+                        cv.text(x, r.cx() - tw / 2.0, r.y + 52.0 * s, Light, 14.0 * s, t.dim);
+                    }
+                }
+                cv.hit(r, hit);
+                cv.restore();
+            }
+            u.y += 72.0 * s;
+            if a.mine.iter().any(|x| x.is_some()) {
+                u.chips(cv, l("Şimdiki görünümü üstüne yaz", "Overwrite with the current look"), &["1", "2", "3"], 9, |i| Set::Mine(i, true));
+            } else {
+                u.text(cv, l("Boş bir kutuya dokun: şimdiki renk, arka plan ve biçim orada saklanır.", "Tap an empty box to keep the current colours, background and shapes there."));
+            }
+            u.head(cv, l("Renk düzeni", "Colour scheme"));
+            let mut names = vec![l("Tek renk", "One colour")];
+            names.extend(crate::style::PALETTES.iter().map(|p| l(p.0, p.1)));
+            u.pick(cv, "", &names, c.palette, Pick::Palette);
+            // Örnek: seçilen düzenle bir sıra kutu
+            let z = (u.wide() - 20.0 * s) / 5.0;
+            for i in 0..5 {
+                let mut x = Tile::new(0, crate::grid::What::App("karo:w:tarih".into()), Size::Small);
+                (x.uid, x.col, x.row) = (0, if c.spread == 0 { i } else { 0 }, if c.spread == 0 { 0 } else { i * 3 });
+                let g = crate::view::ground(a, &x, t.acc);
+                cv.tile4(Rect::new(m + i as f32 * (z + 5.0 * s), u.y, z, z * 0.7), 9.0 * s, g.c, None);
+            }
+            u.y += z * 0.7 + 14.0 * s;
+            if c.palette > 0 {
+                u.pick(cv, l("Dağılım", "Arrangement"), &[l("Karışık", "Mixed"), l("Yukarıdan aşağı", "Top to bottom")], c.spread, Pick::Spread);
+            }
+            u.toggle(cv, l("Kutucuk içinde renk geçişi", "Blend colours inside tiles"), c.blend, Flag::Blend);
+            u.text(cv, l("Tema rengindeki kutularda görünür. Bütün uygulamalara yaymak için zemin ve simge sayfasında \"Tema rengi\"ni seç.", "Shows on tiles that use the theme colour. To cover every app, choose \"Theme colour\" on the backgrounds and icons page."));
             u.head(cv, l("Vurgu rengi", "Accent colour"));
             u.swatches(cv, (!c.daily).then_some(c.accent), true, Set::Accent);
             if c.accent == CUSTOM {
@@ -462,6 +521,9 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.pick(cv, l("Kutucukların arkasında", "Behind the tiles"), &backgrounds(), c.bg, Pick::Bg);
             if c.photo_bg() {
                 u.button(cv, l("fotoğraf seç", "choose photo"), l("İzin istemez; WinKaroid yalnız seçtiğin resmi görür.", "No permission needed; WinKaroid only sees the picture you pick."), Set::PickWall);
+                if c.bg == crate::settings::BG_PHOTO {
+                    u.slider(cv, l("Fotoğrafı karart", "Dim the photo"), c.dim, Slide::Dim, false);
+                }
             }
             u.pick(cv, l("Uçuşan efekt", "Floating effect"), &crate::fun::effects(), c.fx, Pick::Fx);
             if c.fx > 0 {
@@ -504,6 +566,9 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.pick(cv, l("Simge boyu", "Icon size"), &[l("Küçük", "Small"), l("Orta", "Medium"), l("Büyük", "Large")], c.icon, Pick::Icon);
             u.pick(cv, l("Yazı ve arayüz boyu", "Text and interface size"), &[l("Küçük", "Small"), l("Orta", "Medium"), l("Büyük", "Large")], c.scale, Pick::Scale);
             u.toggle(cv, l("Kutucuk adları", "Tile names"), c.labels, Flag::Labels);
+            if c.labels {
+                u.pick(cv, l("Ad boyu", "Name size"), &[l("Küçük", "Small"), l("Orta", "Medium"), l("Büyük", "Large")], c.name_size, Pick::NameSize);
+            }
             u.toggle(cv, l("Sayfa sonunda ok ve artı", "Arrow and plus at the end"), c.ends, Flag::Ends);
             u.text(cv, l("Kapalıyken: menü için kaydır, kutu eklemek için boş yere basılı tut.", "When off: swipe for the menu, hold an empty spot to add tiles."));
             u.pick(cv, l("Adın yeri", "Name position"), &[l("Sol", "Left"), l("Orta", "Centre")], c.align, Pick::Align);
@@ -595,7 +660,15 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.toggle(cv, l("Şebeke ve Wi-Fi", "Signal and Wi-Fi"), c.show_signal, Flag::ShowSignal);
             u.toggle(cv, l("Pil", "Battery"), c.show_battery, Flag::ShowBattery);
             u.toggle(cv, l("Saat", "Clock"), c.show_clock, Flag::ShowClock);
+            u.toggle(cv, l("Tarih", "Date"), c.show_date, Flag::ShowDate);
+            u.pick(cv, l("Saatin yeri", "Clock position"), &[l("Sağ", "Right"), l("Orta", "Centre"), l("Sol", "Left")], c.clock_at, Pick::ClockAt);
             u.toggle(cv, l("WinKaroid alt tuşları", "WinKaroid bottom keys"), c.nav, Flag::Nav);
+            if c.nav {
+                u.pick(cv, l("Alt çubuğun zemini", "Bottom bar background"), &[l("Sade", "Plain"), l("Tema rengi", "Theme colour"), l("Saydam", "Clear")], c.nav_style, Pick::NavStyle);
+                u.pick(cv, l("Orta tuş", "Middle key"), &["WinKaroid", l("Daire", "Circle"), l("Kare", "Square"), l("Ev", "House")], c.nav_mark, Pick::NavMark);
+                u.pick(cv, l("Sağ tuş ne yapsın", "Right key"), &[l("Arama", "Search"), l("Uygulamalar", "Apps"), l("Sol sayfa", "Left page"), l("Bildirimler", "Notifications"), l("Ayarlar", "Settings"), l("Fener", "Torch")], c.nav_right, Pick::NavRight);
+                u.pick(cv, l("Çubuk boyu", "Bar height"), &[l("İnce", "Slim"), l("Orta", "Medium"), l("Kalın", "Tall")], c.nav_size, Pick::NavSize);
+            }
             u.text(cv, l("Kapatırsan telefonun kendi çubukları görünür.", "When off, the phone's own bars are shown."));
         }
         Page::Typing => {
@@ -619,6 +692,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
                 u.button(cv, &step(1, l("1. izni açmayı dene", "1. try to turn it on")), l("Açılan listeden WinKaroid'i seç, anahtara dokun. \"Kısıtlanmış ayar\" uyarısı çıkacak: Tamam de, geri gel. Uyarı çıkmayıp izin açıldıysa işin bitti.", "Pick WinKaroid in the list and tap the switch. A \"Restricted setting\" message appears: press OK and come back. If it simply turns on, you are done."), Set::NotifList);
                 u.button(cv, &step(2, l("2. kilidi kaldır", "2. remove the lock")), l("Açılan listede (Ayarlar > Uygulamalar > Tüm uygulamalar) WinKaroid'i KENDİN bul ve dokun. Sağ üstteki üç nokta > \"Kısıtlanmış ayarlara izin ver\". Başka yoldan girince üç nokta çıkmaz.", "In that list (Settings > Apps > See all apps) find and tap WinKaroid YOURSELF. Three dots at the top right > \"Allow restricted settings\". The dots do not show if you get there another way."), Set::AppList);
                 u.button(cv, &step(3, l("3. izni aç", "3. turn it on")), l("Şimdi anahtar açılır.", "Now the switch works."), Set::Notifs);
+                u.text(cv, l("\"Uygulamanın erişimi reddedildi\" yazısı da aynı kilittir: 2. adım onu kaldırır. Bu kilidi WinKaroid kendisi açamaz.", "\"App was denied access\" is the same lock: step 2 removes it. WinKaroid cannot open this lock by itself."));
                 u.text(cv, l("Uygulama bilgisindeki \"Bildirimler\" satırı başka bir şeydir, WinKaroid için kapalı görünmesi normal. Üç nokta hiç çıkmıyorsa bilgisayardan izin-ver.bat dosyası izni tek seferde verir.", "The \"Notifications\" row in app info is something else; it is normal that it looks off. If the dots never appear, izin-ver.bat on the computer grants it in one go."));
             }
             u.head(cv, l("Ana ekran", "Home screen"));
@@ -683,7 +757,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.text(cv, l("Yazdığın soru seçtiğin servise gider. Günün özeti kutusuna dokunursan hava, sıradaki etkinlik, ilk işin ve bildirim sayın da gönderilir; bildirimlerin içeriği hiçbir zaman gönderilmez.", "What you type goes to the chosen service. Tapping the daily brief also sends the weather, next event, first task and the number of notifications; notification contents are never sent."));
         }
         Page::Moves => {
-            let v = [l("Bildirimler", "Notifications"), l("Uygulama ara", "Search apps"), l("Kutu ekle", "Add a tile"), l("Ayarlar", "Settings"), l("Fener", "Torch"), l("Hiçbir şey", "Nothing")];
+            let v = [l("Bildirimler", "Notifications"), l("Uygulama ara", "Search apps"), l("Kutu ekle", "Add a tile"), l("Ayarlar", "Settings"), l("Fener", "Torch"), l("Hiçbir şey", "Nothing"), l("Uygulamalar", "All apps"), l("Sol sayfa", "Left page")];
             u.pick(cv, l("Ana sayfayı aşağı çekince", "Pull the home page down"), &v, c.pull, Pick::Pull);
             u.pick(cv, l("Boş yere çift dokununca", "Double tap an empty spot"), &v, c.double, Pick::Double);
             u.pick(cv, l("Animasyon hızı", "Animation speed"), &[l("Yavaş", "Slow"), l("Normal", "Normal"), l("Hızlı", "Fast")], c.speed, Pick::Speed);
@@ -758,10 +832,11 @@ pub(crate) fn app_plate(a: &App, cv: &mut Canvas, t: &Theme, id: &str, b: Rect) 
     cv.shape = was;
 }
 
-pub(crate) fn backgrounds() -> [&'static str; 11] {
+pub(crate) fn backgrounds() -> [&'static str; 12] {
     [
         l("Düz", "Plain"), l("Kutup ışığı", "Aurora"), l("Yıldızlar", "Stars"), l("Karolar", "Shapes"), l("Fotoğraf", "Photo"), l("Kutucuk içi", "In tiles"),
         l("Dalgalar", "Waves"), l("Işıklar", "Lights"), l("Akan harfler", "Falling code"), l("Gün batımı", "Sunset road"), l("Gökkuşağı", "Rainbow"),
+        l("Renk geçişi", "Colour blend"),
     ]
 }
 pub(crate) fn effects() -> [&'static str; 7] {

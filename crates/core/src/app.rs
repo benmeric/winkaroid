@@ -261,6 +261,8 @@ pub enum Action {
     /// Telefon klavyesini aç (başlangıç yazısıyla) ya da kapat
     Ime(Option<String>),
     Paste,
+    /// Panoya yaz
+    Copy(String),
     PickWall,
     PickPhotos,
     NeedCalendar,
@@ -290,7 +292,7 @@ pub enum Key {
 pub enum Flag {
     Dark, Daily, Labels, Bold, Outline, Mono, Live, Photos, Calendar, Haptic, Status, Percent, Nav, Hour12, Fahrenheit,
     Pack, Glyphs, BackNotif, BackUsage, BackInfo, Badge, ShowSignal, ShowClock, ShowBattery, Feed, NewsImages,
-    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Strip, Folders, Topics, FeedTitle,
+    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Blend, ShowDate, Strip, Folders, Topics, FeedTitle,
 }
 /// Seçenekli ayarlar
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -298,10 +300,11 @@ pub enum Pick {
     Lang, Bg, Shape, Shine, Gap, Grid, Scale, Icon, Flip, Motion, Menu, Sort, Ime,
     Drawer, Columns, Pull, Double, Ground, Plate, Cut, Margin, Align, Speed, Engine, Ai,
     Tempo, Auto, Fx, FxMany, AppFx, TapFx, FeedStyle, NewsLook, NewsCount, Quake,
+    Palette, Spread, NavStyle, NavMark, NavRight, NavSize, ClockAt, NameSize,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Slide {
-    Opacity, Hue, Tone,
+    Opacity, Hue, Tone, Dim,
 }
 
 /// Ayar sayfaları ve kutucuk sayfaları
@@ -321,6 +324,10 @@ pub enum Page {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Set {
+    /// Kendi temam: uygula (boşsa sakla) ya da üstüne yaz
+    Mine(usize, bool),
+    Backup,
+    Unpack,
     /// 0 depo, 1 sorun bildir, 2 sürümler, 3 bağış, 4 lisans
     Web(u8),
     Update,
@@ -798,6 +805,9 @@ pub struct App {
     /// Uygulama listesinde yapılan işin kısa bildirimi
     pub toast: Option<(String, f64)>,
     pub update: crate::update::Update,
+    pub mine: [Option<String>; crate::style::SLOTS],
+    /// Panodan yedek bekleniyor
+    pub(crate) unpacking: bool,
     /// Bildirim erişiminin kilidi (Android 13+): 0 açık, 1 açılabilir, 2 önce denenmeli
     pub notif_lock: Option<u8>,
     /// Uzun basılan uygulama: parmak kayarsa sürükleme başlar
@@ -889,7 +899,7 @@ impl App {
             items: vec![], items_title: String::new(), input: None, input_a: 0.0, shift: false, sym: false, ime_on: false,
             weather: None, rates: None, city: None, device: Device::default(), due: [0; 2], undo: None, buzzed: HashSet::new(),
             seed: 0x2f6e_2b1, calm: false,
-            edit: None, edit_a: 0.0, drag: None, resize: None, before: None, past: vec![], feed: Scroller::default(), live: Default::default(), answer: String::new(), blank_tap: -9.0, toast: None, update: Default::default(), notif_lock: None, held: None, lift: None, fold: None, fold_a: 0.0, letter: None, shortcuts: vec![], arrived: -9.0, woke: true, folder: None, folder_a: 0.0, rename: None,
+            edit: None, edit_a: 0.0, drag: None, resize: None, before: None, past: vec![], feed: Scroller::default(), live: Default::default(), answer: String::new(), blank_tap: -9.0, toast: None, update: Default::default(), mine: Default::default(), unpacking: false, notif_lock: None, held: None, lift: None, fold: None, fold_a: 0.0, letter: None, shortcuts: vec![], arrived: -9.0, woke: true, folder: None, folder_a: 0.0, rename: None,
             search: None, kb_a: 0.0, jump: false, jump_a: 0.0, menu: None, menu_a: 0.0,
             settings_a: 0.0, reset_armed: false,
             trans: Trans::In { t0: -1.0 },
@@ -913,7 +923,7 @@ impl App {
         self.acc_to
     }
     pub(crate) fn bars(&mut self) {
-        self.bottom = if self.cfg.nav { 50.0 * self.s } else { self.inset };
+        self.bottom = if self.cfg.nav { [42.0, 50.0, 60.0][self.cfg.nav_size.min(2) as usize] * self.s } else { self.inset };
         let c = &self.cfg;
         self.actions.push(Action::Bars { dark: c.dark, status: c.status, nav: c.nav });
     }
@@ -1471,6 +1481,10 @@ impl App {
                 self.save();
             }
             Event::Text(s) => self.typed(s),
+            Event::Paste(s) if std::mem::take(&mut self.unpacking) => {
+                let ok = self.unpack(&s);
+                self.say(if ok { tr::l("Yedek geri yüklendi", "Backup restored") } else { tr::l("Panoda WinKaroid yedeği yok", "No WinKaroid backup on the clipboard") }.into());
+            }
             Event::Paste(s) => self.pasted(&s),
             Event::Defaults(v) => {
                 self.defaults = v.into_iter().collect();
@@ -1866,6 +1880,7 @@ impl App {
             Slide::Opacity => self.cfg.opacity = v,
             Slide::Hue => self.cfg.hue = v,
             Slide::Tone => self.cfg.tone = v,
+            Slide::Dim => self.cfg.dim = v,
         }
     }
 
@@ -2029,16 +2044,9 @@ impl App {
             }
             Hit::NavSearch => {
                 self.haptic();
-                self.menu = None;
-                self.jump = false;
-                self.input = None;
-                self.stack.clear();
-                if self.edit.is_some() {
-                    self.end_edit();
-                }
-                self.page_to = 1.0;
-                if self.search.is_none() {
-                    self.tap(Hit::Search);
+                match self.cfg.nav_right {
+                    0 => self.open_search(),
+                    k => self.gesture([1, 6, 7, 0, 3, 4][k.min(5) as usize]),
                 }
             }
             Hit::App(i) => {
@@ -2341,13 +2349,37 @@ impl App {
     }
 
     /// Aşağı çekme ve çift dokunma için seçilen iş
+    /// Açık menü, yazı ve ayar sayfalarını kapatır.
+    fn clear_way(&mut self) {
+        self.menu = None;
+        self.jump = false;
+        self.input = None;
+        self.search = None;
+        self.stack.clear();
+        if self.edit.is_some() {
+            self.end_edit();
+        }
+    }
+    pub(crate) fn open_search(&mut self) {
+        let was = self.search.take();
+        self.clear_way();
+        self.search = was;
+        self.page_to = 1.0;
+        if self.search.is_none() {
+            self.tap(Hit::Search);
+        }
+    }
     pub(crate) fn gesture(&mut self, k: u8) {
         match k {
             0 => self.actions.push(Action::ExpandShade),
-            1 => self.tap(Hit::NavSearch),
+            1 => self.open_search(),
             2 => self.open(Page::Gallery),
             3 => self.open(Page::Index),
             4 => self.actions.push(Action::Torch(!self.device.torch)),
+            6 | 7 => {
+                self.clear_way();
+                self.page_to = if k == 6 { 1.0 } else if self.cfg.feed { -1.0 } else { 0.0 };
+            }
             _ => {}
         }
     }

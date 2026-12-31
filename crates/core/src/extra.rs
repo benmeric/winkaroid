@@ -14,34 +14,8 @@ impl App {
     // ---- açılış ve kayıt -------------------------------------------------------
 
     pub(crate) fn restore(&mut self, read: &dyn Fn(&str) -> Option<String>) {
-        for l in read("gruplar").unwrap_or_default().lines() {
-            let f: Vec<&str> = l.splitn(3, '\t').collect();
-            match f[..] {
-                ["G", id, name] => {
-                    self.groups.insert(id.into(), name.into());
-                }
-                ["H", id] => {
-                    self.hidden.insert(id.into());
-                }
-                ["C", name] => {
-                    self.closed.insert(name.into());
-                }
-                ["R", k, id] => {
-                    if let Some(i) = ROLES.iter().position(|r| r.1 == k) {
-                        self.roles.insert(i, id.into());
-                    }
-                }
-                _ => {}
-            }
-        }
-        if let Some(s) = read("sehir") {
-            let f: Vec<&str> = s.trim_end().split('\t').collect();
-            if let [name, lat, lon] = f[..] {
-                if let (Ok(a), Ok(b)) = (lat.parse(), lon.parse()) {
-                    self.city = Some((name.into(), a, b));
-                }
-            }
-        }
+        self.restore_picks(&read("gruplar").unwrap_or_default(), &read("sehir").unwrap_or_default());
+        self.restore_themes(&read("temalar").unwrap_or_default());
         // Son alınan hava ve kur, yenisi gelene kadar gösterilir: "zaman\nyanıt"
         let cached = |n: &str| read(n).and_then(|s| s.split_once('\n').map(|(t, b)| (t.parse::<i64>().unwrap_or(0), b.to_string())));
         if let Some((t, met, b)) = read("hava").and_then(|s| {
@@ -63,13 +37,47 @@ impl App {
         }
     }
 
-    pub(crate) fn save_apps(&mut self) {
+    pub(crate) fn restore_picks(&mut self, groups: &str, city: &str) {
+        for l in groups.lines() {
+            let f: Vec<&str> = l.splitn(3, '\t').collect();
+            match f[..] {
+                ["G", id, name] => {
+                    self.groups.insert(id.into(), name.into());
+                }
+                ["H", id] => {
+                    self.hidden.insert(id.into());
+                }
+                ["C", name] => {
+                    self.closed.insert(name.into());
+                }
+                ["R", k, id] => {
+                    if let Some(i) = ROLES.iter().position(|r| r.1 == k) {
+                        self.roles.insert(i, id.into());
+                    }
+                }
+                _ => {}
+            }
+        }
+        {
+            let f: Vec<&str> = city.trim_end().split('\t').collect();
+            if let [name, lat, lon] = f[..] {
+                if let (Ok(a), Ok(b)) = (lat.parse(), lon.parse()) {
+                    self.city = Some((name.into(), a, b));
+                }
+            }
+        }
+    }
+
+    pub(crate) fn apps_text(&self) -> String {
         let mut v: Vec<String> = self.groups.iter().map(|(k, g)| format!("G\t{k}\t{g}")).collect();
         v.extend(self.hidden.iter().map(|h| format!("H\t{h}")));
         v.extend(self.closed.iter().map(|c| format!("C\t{c}")));
         v.extend(self.roles.iter().map(|(k, id)| format!("R\t{}\t{id}", ROLES[*k].1)));
         v.sort();
-        self.actions.push(Action::Save("gruplar", v.join("\n")));
+        v.join("\n")
+    }
+    pub(crate) fn save_apps(&mut self) {
+        self.actions.push(Action::Save("gruplar", self.apps_text()));
     }
 
     // ---- zaman ------------------------------------------------------------------
@@ -871,7 +879,7 @@ impl App {
             W::Link => {
                 self.web(t.data);
             }
-            W::Search => self.tap(Hit::NavSearch),
+            W::Search => self.open_search(),
             W::Top | W::Recent | W::Fresh => {
                 if let Some(id) = (part as usize).checked_sub(1).and_then(|i| self.picks(w, i + 1).get(i).cloned()) {
                     self.launch(&id, hit);
@@ -965,6 +973,8 @@ impl App {
             Flag::FxFront => &mut c.fx_front,
             Flag::Updates => &mut c.updates,
             Flag::Ends => &mut c.ends,
+            Flag::Blend => &mut c.blend,
+            Flag::ShowDate => &mut c.show_date,
             Flag::Saver => &mut c.saver,
             Flag::Strip => &mut c.strip,
             Flag::Folders => &mut c.folders,
@@ -1009,6 +1019,14 @@ impl App {
             Pick::FeedStyle => &mut c.feed_style,
             Pick::NewsLook => &mut c.news_look,
             Pick::NewsCount => &mut c.news_count,
+            Pick::Palette => &mut c.palette,
+            Pick::Spread => &mut c.spread,
+            Pick::NavStyle => &mut c.nav_style,
+            Pick::NavMark => &mut c.nav_mark,
+            Pick::NavRight => &mut c.nav_right,
+            Pick::NavSize => &mut c.nav_size,
+            Pick::ClockAt => &mut c.clock_at,
+            Pick::NameSize => &mut c.name_size,
             Pick::Quake => &mut c.quake,
         }
     }
@@ -1067,6 +1085,10 @@ impl App {
                         self.list.jump(0.0);
                     }
                     Pick::Scale => self.rescale(),
+                    Pick::NavSize => {
+                        self.bars();
+                        self.list_bounds();
+                    }
                     Pick::Menu | Pick::Sort | Pick::Columns => {
                         self.list.jump(0.0);
                         self.rebuild();
@@ -1082,10 +1104,20 @@ impl App {
             Set::Theme(i) => {
                 if let Some(t) = THEMES.get(i) {
                     let c = &mut self.cfg;
-                    (c.accent, c.dark, c.bg, c.shape, c.shine, c.opacity) = (t.2, t.3, t.4, t.5, t.6, t.7);
+                    (c.accent, c.dark, c.bg, c.shape, c.shine, c.opacity, c.palette) = (t.2, t.3, t.4, t.5, t.6, t.7, t.8);
                     c.daily = false;
                     self.bars();
                 }
+            }
+            Set::Mine(i, save) => self.mine(i, save),
+            Set::Backup => {
+                let s = self.backup();
+                self.actions.push(Action::Copy(s));
+                return self.say(l("Yedek panoya kopyalandı", "Backup copied").into());
+            }
+            Set::Unpack => {
+                self.unpacking = true;
+                return self.actions.push(Action::Paste);
             }
             Set::Go(p) => return self.open(p),
             Set::PickWall => self.actions.push(Action::PickWall),

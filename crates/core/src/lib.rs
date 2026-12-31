@@ -9,6 +9,7 @@ pub mod extra;
 pub mod feed;
 pub mod fun;
 pub mod update;
+pub mod style;
 pub mod grid;
 pub mod ground;
 pub mod iconproc;

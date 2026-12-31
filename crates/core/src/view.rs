@@ -152,10 +152,14 @@ fn backdrop(a: &App, cv: &mut Canvas, t: &Theme) {
         BG_PHOTO => {
             if let Some(z) = a.wall {
                 cv.image(Tex::Wall, full, wall_uv(a, z, full), WHITE, false);
-                cv.rect(full, t.bg.a(0.18 + a.page * 0.45));
+                cv.rect(full, t.bg.a((a.cfg.dim * 0.9 + a.page.abs() * 0.45).min(0.94)));
             }
         }
         BG_PLAIN | BG_WINDOW => {}
+        BG_BLEND => {
+            let c = crate::style::corners(a, t.acc).map(|c| t.bg.mix(c, if a.cfg.dark { 0.55 } else { 0.42 }));
+            cv.mesh(full, 6, 12, |x, y| c[0].mix(c[1], x).mix(c[2].mix(c[3], x), (y + py).min(1.0)));
+        }
         _ => crate::fun::backdrop(a, cv, t),
     }
 }
@@ -175,8 +179,19 @@ fn status_bar(a: &App, cv: &mut Canvas, t: &Theme) {
     let y = a.top / 2.0;
     let m = 16.0 * s;
     let off = t.fg.a(0.28);
-    // Şebeke: yükselen beş çubuk
+    let c = &a.clock;
+    let mut time = if a.cfg.show_clock { a.hhmm(c.hour, c.min) } else { String::new() };
+    if a.cfg.show_date {
+        let d = format!("{} {}", c.day, tr::month(c.month).chars().take(3).collect::<String>());
+        time = if time.is_empty() { d } else { format!("{d}  {time}") };
+    }
+    let w = cv.measure(&time, Bold, 13.5 * s);
+    // Şebeke: yükselen beş çubuk; saat soldaysa onun sağında başlar
     let mut x = m;
+    if a.cfg.clock_at == 2 && !time.is_empty() {
+        cv.text(&time, x, y + 4.8 * s, Bold, 13.5 * s, t.fg);
+        x += w + 12.0 * s;
+    }
     for i in 0..5 {
         let h = (4.0 + i as f32 * 2.1) * s;
         if !a.cfg.show_signal {
@@ -191,11 +206,18 @@ fn status_bar(a: &App, cv: &mut Canvas, t: &Theme) {
         cv.icon(ic::WIFI, x, y, 15.0 * s, t.fg.a(0.45 + 0.1375 * w as f32));
     }
     // Saat ve pil
-    let c = &a.clock;
-    let time = if a.cfg.show_clock { a.hhmm(c.hour, c.min) } else { String::new() };
-    let w = cv.measure(&time, Bold, 13.5 * s);
-    let mut x = a.w - m - w;
-    cv.text(&time, x, y + 4.8 * s, Bold, 13.5 * s, t.fg);
+    let mut x = match a.cfg.clock_at {
+        0 => {
+            cv.text(&time, a.w - m - w, y + 4.8 * s, Bold, 13.5 * s, t.fg);
+            a.w - m - w
+        }
+        k => {
+            if k == 1 {
+                cv.text(&time, (a.w - w) / 2.0, y + 4.8 * s, Bold, 13.5 * s, t.fg);
+            }
+            a.w - m + 12.0 * s
+        }
+    };
     if p.battery > 0 && a.cfg.show_battery {
         let b = Rect::new(x - 34.0 * s, y - 5.0 * s, 20.0 * s, 10.5 * s);
         cv.frame(b, 1.1 * s, t.fg);
@@ -253,19 +275,41 @@ pub(crate) fn logo(cv: &mut Canvas, cx: f32, cy: f32, z: f32, [up, down, c]: [Co
 fn nav_bar(a: &App, cv: &mut Canvas, t: &Theme) {
     let s = a.s;
     let r = Rect::new(0.0, a.h - a.bottom, a.w, a.bottom);
-    cv.rect(r, t.bg.a(0.86));
+    let (back, ink) = match a.cfg.nav_style {
+        1 => (t.acc, crate::ground::ink(t.acc)),
+        // Saydam çubuk yalnız ana sayfada; yazıların üstünde okunmaz olurdu.
+        2 if a.stack.is_empty() && a.page.abs() < 0.5 => (t.bg.a(0.0), if a.cfg.photo_bg() { WHITE } else { t.fg }),
+        _ => (t.bg.a(0.86), t.fg),
+    };
+    cv.rect(r, back);
+    if back.3 == 0 {
+        // Tuşlar kutuların üstünde de seçilsin diye alttan yumuşak bir gölge
+        let q = Rect::new(0.0, r.y - 34.0 * s, r.w, r.h + 34.0 * s);
+        let shade = if a.cfg.photo_bg() { crate::canvas::BLACK } else { t.bg };
+        cv.mesh(q, 1, 6, |_, y| shade.a((y * 1.5).min(1.0) * 0.86));
+    }
     cv.hit(r, Hit::Block);
     let third = a.w / 3.0;
     for (i, id) in [Hit::NavBack, Hit::NavHome, Hit::NavSearch].into_iter().enumerate() {
         let q = Rect::new(i as f32 * third, r.y, third, r.h);
         let on = a.tilt.as_ref().filter(|z| z.hit == id).map_or(0.0, |z| z.amt);
-        let c = t.fg.mix(t.acc, on);
+        let c = if a.cfg.nav_style == 1 { ink.a(1.0 - 0.4 * on) } else { ink.mix(t.acc, on) };
         cv.save();
         cv.transform(Mat::scale(1.0 - 0.16 * on, q.cx(), q.cy()));
         match id {
             Hit::NavBack => cv.icon(ic::ARROW_BACK, q.cx(), q.cy(), 25.0 * s, c),
-            Hit::NavHome => logo(cv, q.cx(), q.cy() + 1.5 * s, 12.5 * s, [c; 3]),
-            _ => cv.icon(ic::SEARCH, q.cx(), q.cy(), 25.0 * s, c),
+            Hit::NavHome => match a.cfg.nav_mark {
+                1 => {
+                    cv.disc(q.cx(), q.cy(), 8.5 * s, c);
+                }
+                2 => cv.frame(Rect::new(q.cx() - 9.0 * s, q.cy() - 9.0 * s, 18.0 * s, 18.0 * s), 2.2 * s, c),
+                3 => cv.icon(ic::HOME, q.cx(), q.cy(), 26.0 * s, c),
+                _ => logo(cv, q.cx(), q.cy() + 1.5 * s, 12.5 * s, [c; 3]),
+            },
+            _ => {
+                let i = [ic::SEARCH, ic::APPS, ic::NEWSPAPER, ic::NOTIFICATIONS, ic::SETTINGS, ic::FLASHLIGHT_ON][a.cfg.nav_right.min(5) as usize];
+                cv.icon(i, q.cx(), q.cy(), 25.0 * s, c)
+            }
         }
         cv.restore();
         cv.hit(q, id);
@@ -583,6 +627,15 @@ pub(crate) fn turn(a: &App, cv: &mut Canvas, t: &Theme, x: &Tile, r: Rect) {
 }
 
 pub(crate) fn ground(a: &App, x: &Tile, acc: Color) -> Ground {
+    let (acc, next) = crate::style::tile(a, x, acc);
+    let g = ground_of(a, x, acc);
+    if a.cfg.blend && g.c == [acc; 4] {
+        let half = acc.mix(next, 0.5);
+        return Ground { c: [acc, half, half, next], ..g };
+    }
+    g
+}
+fn ground_of(a: &App, x: &Tile, acc: Color) -> Ground {
     let id = x.app().unwrap_or("");
     let app = !id.is_empty() && !id.starts_with("karo:w:") && !id.starts_with(HOST);
     match x.color {
@@ -1001,9 +1054,10 @@ fn app_face(a: &App, cv: &mut Canvas, r: Rect, x: &Tile, id: &str, ink: Color, g
     }
     app_icon(a, cv, id, cx, r.cy(), z, g, ink);
     if !small && a.cfg.labels {
-        let w = cv.measure(label, face, 13.5 * s).min(r.w - 20.0 * s);
+        let z = [11.5, 13.5, 16.5][a.cfg.name_size.min(2) as usize] * s;
+        let w = cv.measure(label, face, z).min(r.w - 20.0 * s);
         let x = if a.cfg.align == 1 { r.cx() - w / 2.0 } else { r.x + 10.0 * s };
-        cv.text_fit(label, x, r.y + r.h - 10.0 * s, face, 13.5 * s, ink, r.w - 20.0 * s);
+        cv.text_fit(label, x, r.y + r.h - 10.0 * s, face, z, ink, r.w - 20.0 * s);
     }
 }
 

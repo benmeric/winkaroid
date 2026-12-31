@@ -559,7 +559,7 @@ fn fetch_on(e: &Env, r: &Req, max: usize, via: Option<Obj>) -> Result<Vec<u8>, S
     e.call(U, c, "setConnectTimeout", "(I)V", &[i(12_000)]);
     e.call(U, c, "setReadTimeout", "(I)V", &[i(if r.post.is_some() { 60_000 } else { 20_000 })]);
     let head = |k: &str, v: &str| e.call(U, c, "setRequestProperty", "(Ljava/lang/String;Ljava/lang/String;)V", &[l(e.str(k)), l(e.str(v))]);
-    head("User-Agent", "WinKaroid/4.2 com.rumer.winkaroid");
+    head("User-Agent", "WinKaroid/4.3 com.rumer.winkaroid");
     for (k, v) in &r.head {
         head(k, v);
     }
@@ -636,8 +636,21 @@ pub fn paste() {
             let sig = "(Landroid/content/Context;)Ljava/lang/CharSequence;";
             e.text("android/content/ClipData$Item", x, "coerceToText", sig, &[l(context())])
         };
-        if let Some(t) = go() {
-            ui(Event::Paste(t));
+        // Pano boşsa da haber verilir: yedek bekleyen sayfa sonuçsuz kalmasın.
+        ui(Event::Paste(go().unwrap_or_default()));
+    });
+}
+
+pub fn copy(s: String) {
+    on_ui(move |e| {
+        let go = || {
+            let m = service(e, "clipboard")?;
+            let sig = "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;";
+            let d = e.call_static("android/content/ClipData", "newPlainText", sig, &[l(e.str("WinKaroid")), l(e.str(&s))])?;
+            e.call("android/content/ClipboardManager", m, "setPrimaryClip", "(Landroid/content/ClipData;)V", &[l(d)])
+        };
+        if go().is_none() {
+            log!("pano: yazılamadı");
         }
     });
 }

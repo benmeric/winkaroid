@@ -26,19 +26,27 @@ pub const BG_LIGHTS: u8 = 7;
 pub const BG_CODE: u8 = 8;
 pub const BG_ROAD: u8 = 9;
 pub const BG_RAINBOW: u8 = 10;
+/// Duran, dört köşeli renk geçişi
+pub const BG_BLEND: u8 = 11;
 
-/// Tek dokunuşluk hazır temalar: (ad, name, renk, koyu, arka plan, köşe, parlak, yoğunluk)
-pub type Preset = (&'static str, &'static str, usize, bool, u8, u8, u8, f32);
-pub const THEMES: [Preset; 9] = [
-    ("Klasik", "Classic", 0, true, BG_AURORA, 0, 1, 0.8),
-    ("Gece yarısı", "Midnight", 15, true, BG_STARS, 0, 1, 0.65),
-    ("Sade siyah", "Pure black", 0, true, BG_PLAIN, 1, 0, 1.0),
-    ("Bahar", "Spring", 2, false, BG_AURORA, 2, 1, 0.9),
-    ("Mercan", "Coral", 9, true, BG_SHAPES, 0, 1, 0.75),
-    ("Lavanta", "Lavender", 14, false, BG_SHAPES, 2, 0, 0.88),
-    ("Orman", "Forest", 4, true, BG_AURORA, 2, 1, 0.7),
-    ("Bal", "Honey", 5, true, BG_STARS, 1, 1, 0.8),
-    ("Cam", "Glass", 16, true, BG_AURORA, 2, 0, 0.28),
+/// Tek dokunuşluk hazır temalar: (ad, name, renk, koyu, arka plan, köşe, parlak, yoğunluk, renk düzeni)
+pub type Preset = (&'static str, &'static str, usize, bool, u8, u8, u8, f32, u8);
+pub const THEMES: [Preset; 15] = [
+    ("Klasik", "Classic", 0, true, BG_AURORA, 0, 1, 0.8, 0),
+    ("Gece yarısı", "Midnight", 15, true, BG_STARS, 0, 1, 0.65, 0),
+    ("Sade siyah", "Pure black", 0, true, BG_PLAIN, 1, 0, 1.0, 0),
+    ("Bahar", "Spring", 2, false, BG_AURORA, 2, 1, 0.9, 0),
+    ("Mercan", "Coral", 9, true, BG_SHAPES, 0, 1, 0.75, 0),
+    ("Lavanta", "Lavender", 14, false, BG_SHAPES, 2, 0, 0.88, 0),
+    ("Orman", "Forest", 4, true, BG_AURORA, 2, 1, 0.7, 0),
+    ("Bal", "Honey", 5, true, BG_STARS, 1, 1, 0.8, 0),
+    ("Cam", "Glass", 16, true, BG_AURORA, 2, 0, 0.28, 0),
+    ("Akşam", "Dusk", 8, true, BG_BLEND, 0, 1, 0.92, 1),
+    ("Kıyı", "Coast", 1, true, BG_WAVES, 2, 1, 0.9, 2),
+    ("Lunapark", "Funfair", 12, true, BG_PLAIN, 1, 0, 1.0, 3),
+    ("Mor gece", "Violet night", 13, true, BG_LIGHTS, 0, 1, 0.85, 5),
+    ("Kahveci", "Café", 18, false, BG_BLEND, 2, 0, 0.95, 6),
+    ("Granit", "Granite", 16, true, BG_PLAIN, 1, 1, 1.0, 8),
 ];
 
 macro_rules! settings {
@@ -102,7 +110,24 @@ settings! {
     f32 tone = 0.45, 1.0;
     // Her gün başka renk
     bool daily = false, 0.0;
-    u8 bg = BG_AURORA, 10.0;
+    u8 bg = BG_AURORA, 11.0;
+    // Fotoğraf arka planının karartılması
+    f32 dim = 0.2, 1.0;
+    // Renk düzeni: 0 tek renk, 1.. style::PALETTES; dağılım: 0 karışık, 1 yukarıdan aşağı
+    u8 palette = 0, 8.0;
+    u8 spread = 0, 1.0;
+    // Kutucuk içinde iki renk arası geçiş
+    bool blend = false, 0.0;
+    // Alt tuşlar: zemin (0 koyu, 1 tema rengi, 2 saydam), orta işaret, sağ tuşun işi, boy
+    u8 nav_style = 0, 2.0;
+    u8 nav_mark = 0, 3.0;
+    u8 nav_right = 0, 5.0;
+    u8 nav_size = 1, 2.0;
+    // Üst çubukta saatin yeri: 0 sağ, 1 orta, 2 sol
+    u8 clock_at = 0, 2.0;
+    bool show_date = false, 0.0;
+    // Kutucuk adının boyu
+    u8 name_size = 1, 2.0;
     // Kutucukların arkasında uçuşanlar (fun::effects sırası) ve yoğunluğu
     u8 fx = 0, 8.0;
     u8 fx_many = 1, 2.0;
@@ -179,9 +204,9 @@ settings! {
     u8 drawer = 0, 1.0;
     // Sütun (ızgara tarzında): 0 = 4, 1 = 5, 2 = 6
     u8 columns = 0, 2.0;
-    // Aşağı çekince / çift dokununca: 0 bildirim, 1 arama, 2 kutu ekle, 3 ayarlar, 4 fener, 5 hiçbir şey
-    u8 pull = 0, 5.0;
-    u8 double = 5, 5.0;
+    // Aşağı çekince / çift dokununca: 0 bildirim, 1 arama, 2 kutu ekle, 3 ayarlar, 4 fener, 5 hiçbir şey, 6 menü, 7 sol sayfa
+    u8 pull = 0, 7.0;
+    u8 double = 5, 7.0;
     // Kutucuk zemini: 0 tema, 1 uygulamanın kendi zemini, 2 beyaz, 3 siyah, 4 soluk, 5 akıllı
     u8 ground = 5, 5.0;
     // Menüdeki simge zemini: 0 kesik köşe, 1 daire, 2 yuvarlak köşeli
@@ -228,7 +253,7 @@ impl Settings {
         }
     }
     pub fn moving_bg(&self) -> bool {
-        !matches!(self.bg, BG_PLAIN | BG_PHOTO | BG_WINDOW)
+        !matches!(self.bg, BG_PLAIN | BG_PHOTO | BG_WINDOW | BG_BLEND)
     }
     pub fn photo_bg(&self) -> bool {
         self.bg == BG_PHOTO || self.bg == BG_WINDOW

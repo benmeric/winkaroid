@@ -846,6 +846,9 @@ fn main() {
     if std::env::args().nth(2).as_deref() == Some("dongu") {
         return life(&mut s);
     }
+    if std::env::args().nth(2).as_deref() == Some("stil") {
+        return style43(&mut s);
+    }
     if std::env::args().nth(2).as_deref() == Some("guncel") {
         return about42(&mut s);
     }
@@ -1249,4 +1252,106 @@ fn showcase(s: &mut Sim) {
     s.app.open(Page::About);
     s.run(0.8);
     s.shot("d3-about");
+}
+
+/// 4.3: renk düzenleri, kendi temaların, alt ve üst çubuk, yedek
+fn style43(s: &mut Sim) {
+    use app::{Flag, Pick, Slide};
+    s.app.event(Event::Http { tag: 0, body: Ok(weather(61)) });
+    let set = |s: &mut Sim, p: Pick, v: u8| s.setting(Set::Pick(p, v));
+    set(s, Pick::Ground, 0);
+    for k in 1..=8 {
+        set(s, Pick::Palette, k);
+        s.app.cfg.spread = k % 2;
+        s.app.cfg.blend = k > 4;
+        s.app.cfg.bg = if k == 3 { 11 } else { 0 };
+        s.run(0.6);
+        s.shot(&format!("s0-palet{k}"));
+    }
+    set(s, Pick::Ground, 5);
+    let n = karo_core::settings::THEMES.len();
+    for i in n - 6..n {
+        s.setting(Set::Theme(i));
+        s.run(0.6);
+        s.shot(&format!("s1-tema{i}"));
+    }
+    s.setting(Set::Theme(9));
+    s.app.open(Page::Look);
+    s.run(0.8);
+    s.shot("s2-tema-ust");
+    s.app.set.to(1000.0);
+    s.run(0.8);
+    s.press(Set::Mine(0, false));
+    s.run(0.3);
+    s.shot("s3-temalarim");
+    let kept = s.app.cfg.clone();
+    s.setting(Set::Theme(3));
+    assert!(s.app.cfg != kept);
+    s.press(Set::Mine(0, false));
+    assert_eq!(s.app.cfg, kept, "kendi temam geri gelir");
+    s.app.set.to(1700.0);
+    s.run(0.8);
+    s.shot("s4-renk-duzeni");
+    s.app.event(Event::Home);
+    s.run(1.0);
+
+    set(s, Pick::NavStyle, 1);
+    set(s, Pick::NavMark, 1);
+    set(s, Pick::NavRight, 3);
+    set(s, Pick::NavSize, 2);
+    set(s, Pick::ClockAt, 2);
+    set(s, Pick::NameSize, 2);
+    s.setting(Set::Flag(Flag::ShowDate));
+    s.run(0.6);
+    s.shot("s5-cubuklar");
+    s.log.clear();
+    s.poke(Hit::NavSearch);
+    assert!(s.log.iter().any(|a| matches!(a, Action::ExpandShade)));
+    set(s, Pick::NavStyle, 2);
+    set(s, Pick::NavMark, 3);
+    set(s, Pick::ClockAt, 1);
+    set(s, Pick::NavRight, 1);
+    s.run(0.4);
+    s.shot("s6-saydam");
+    s.poke(Hit::NavSearch);
+    s.run(0.8);
+    assert!(s.app.page > 0.9, "sağ tuş menüyü açar");
+    s.app.event(Event::Home);
+    s.run(0.8);
+    set(s, Pick::NavRight, 0);
+    s.poke(Hit::NavSearch);
+    s.run(0.8);
+    assert!(s.app.typing(), "arama açılır");
+    s.app.event(Event::Home);
+    s.run(0.8);
+    s.app.open(Page::Bars);
+    s.run(0.8);
+    s.shot("s7-cubuk-ayari");
+
+    // Yedek: al, boz, geri yükle
+    s.log.clear();
+    s.setting(Set::Backup);
+    let text = s.log.iter().find_map(|a| if let Action::Copy(t) = a { Some(t.clone()) } else { None }).expect("yedek");
+    let (tiles, cfg) = (karo_core::grid::save(&s.app.tiles), s.app.cfg.clone());
+    s.setting(Set::Layout(1));
+    s.setting(Set::Theme(2));
+    s.setting(Set::Unpack);
+    s.app.event(Event::Paste("rastgele yazı".into()));
+    assert!(s.app.cfg != cfg, "yedek olmayan metin bir şey değiştirmez");
+    s.setting(Set::Unpack);
+    s.app.event(Event::Paste(text.replace('\n', "\r\n")));
+    s.run(0.6);
+    assert_eq!((karo_core::grid::save(&s.app.tiles), s.app.cfg.clone()), (tiles, cfg), "yedek geri gelir");
+    s.app.open(Page::Layouts);
+    s.run(0.5);
+    s.app.set.to(9000.0);
+    s.run(1.0);
+    s.shot("s8-yedek");
+    s.app.event(Event::Home);
+    set(s, Pick::Bg, 4);
+    s.app.event(Event::Wall(Some(picture(1080, 2280, 2.0))));
+    let _ = Slide::Dim;
+    s.app.cfg.dim = 0.7;
+    s.run(1.0);
+    s.shot("s9-kararan-foto");
 }

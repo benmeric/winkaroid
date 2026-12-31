@@ -12,11 +12,16 @@ Uygulama Türkçe ve İngilizcedir. Android 8.0 ve üstü, 64 ve 32 bit ARM tele
    USB ile: `adb install -r WinKaroid.apk`.
 2. Ana ekran tuşuna basın, **WinKaroid**'i seçin. Telefon sormazsa: Ayarlar > Uygulamalar > Varsayılan uygulamalar > Ana ekran.
 3. WinKaroid ayarları > **bildirim erişimi**: canlı kutucuklar için açın.
+   Android 13 ve üstü bunu mağaza dışından kurulan uygulamalarda kilitler. *Kısıtlanmış ayar* ya da *Uygulamanın erişimi reddedildi* yazarsa telefonun *Ayarlar > Uygulamalar > WinKaroid* sayfasında üç noktaya dokunup **Kısıtlanmış ayarlara izin ver** deyin ve yeniden deneyin. Üç nokta çıkmazsa bilgisayarda `izin-ver.bat` dosyasını açın.
 4. Telefon arka planda kapatırsa: uygulama bilgisi > Pil tasarrufu > "Kısıtlama yok" ve varsa Otomatik başlatma açık.
 
 ## Güncelleme
 Yeni sürüm çıkınca ana sayfada haber görünür. **Ayarlar > hakkında > şimdi güncelle** yeni sürümü bu depodan indirir;
 son onayı Android'in kendi penceresi ister. Ayarların ve düzenin kalır. Denetleme aynı sayfadan kapatılabilir.
+
+## Özelleştirme
+Hazır temalar ve düzenler, çok renkli kutular, renk geçişleri, arka planlar, efektler, alt ve üst çubuk ayarları, kendi temanı saklama ve
+her şeyi metin olarak yedekleme (ayarlar > hazır düzenler > yedek).
 
 ## Kullanım
 | Hareket | Sonuç |

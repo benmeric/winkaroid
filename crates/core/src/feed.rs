@@ -324,11 +324,11 @@ pub fn parse_news(xml: &str, source: &str) -> Vec<News> {
 // ---- davranış ------------------------------------------------------------------------
 
 impl App {
-    pub(crate) fn restore_live(&mut self, read: &dyn Fn(&str) -> Option<String>) {
+    pub(crate) fn restore_feed(&mut self, text: &str) {
         let mut own: Vec<Source> = vec![];
         let mut cards: Vec<(u8, bool)> = vec![];
         let mut sites: Option<Vec<(String, String)>> = None;
-        for x in read("akis").unwrap_or_default().lines() {
+        for x in text.lines() {
             match x.split('\t').collect::<Vec<_>>()[..] {
                 ["K", k, on] => cards.extend(k.parse::<u8>().ok().filter(|k| (*k as usize) < CARDS).map(|k| (k, on == "1"))),
                 ["S", name, url, on] if url.starts_with("https://") => own.push(Source { name: name.into(), url: url.into(), on: on == "1", topic: topic_of(url) }),
@@ -344,17 +344,20 @@ impl App {
         if let Some(v) = sites {
             self.live.sites = v;
         }
-        if let Some(j) = read("isler") {
-            self.live.jobs = j.trim_end().into();
-        }
-        self.live.recent = read("aramalar").unwrap_or_default().lines().take(20).map(String::from).collect();
-        self.live.chat = read("sohbet").unwrap_or_default().lines().filter_map(|x| x.split_once('\t')).map(|(k, x)| (k == "1", x.to_string())).collect();
         if !own.is_empty() {
             // Yeni sürümle gelen kaynaklar listeye eklenir.
             own.extend(self.live.sources.iter().filter(|s| !own.iter().any(|o| o.url == s.url)).cloned().collect::<Vec<_>>());
             own.truncate(MAX_SOURCES);
             self.live.sources = own;
         }
+    }
+    pub(crate) fn restore_live(&mut self, read: &dyn Fn(&str) -> Option<String>) {
+        self.restore_feed(&read("akis").unwrap_or_default());
+        if let Some(j) = read("isler") {
+            self.live.jobs = j.trim_end().into();
+        }
+        self.live.recent = read("aramalar").unwrap_or_default().lines().take(20).map(String::from).collect();
+        self.live.chat = read("sohbet").unwrap_or_default().lines().filter_map(|x| x.split_once('\t')).map(|(k, x)| (k == "1", x.to_string())).collect();
         for x in read("yapayzeka").unwrap_or_default().lines() {
             if let [k, model, key] = x.split('\t').collect::<Vec<_>>()[..] {
                 if let Ok(k) = k.parse() {
@@ -385,12 +388,15 @@ impl App {
         }
     }
 
-    pub(crate) fn save_feed(&mut self) {
+    pub(crate) fn feed_text(&self) -> String {
         let mut s: Vec<String> = self.live.cards.iter().map(|c| format!("K\t{}\t{}", c.0, c.1 as u8)).collect();
         s.extend(self.live.sources.iter().map(|x| format!("S\t{}\t{}\t{}", x.name, x.url, x.on as u8)));
         s.push("W".into());
         s.extend(self.live.sites.iter().map(|x| format!("W\t{}\t{}", x.0, x.1)));
-        self.actions.push(Action::Save("akis", s.join("\n")));
+        s.join("\n")
+    }
+    pub(crate) fn save_feed(&mut self) {
+        self.actions.push(Action::Save("akis", self.feed_text()));
     }
     pub(crate) fn save_jobs(&mut self) {
         let j = self.live.jobs.clone();

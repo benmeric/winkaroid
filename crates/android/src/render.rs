@@ -268,6 +268,7 @@ pub fn run(rx: Receiver<Msg>) {
                 Action::NewsImage { slot, url } => sys::fetch(sys::Net::Image(slot, url)),
                 Action::Update { full, sade } => sys::fetch(sys::Net::Update { full, sade }),
                 Action::Paste => sys::paste(),
+                Action::Copy(s) => sys::copy(s),
                 Action::Providers => store::work(Task::Providers),
                 Action::NetTest => store::work(Task::NetTest),
                 Action::Shortcuts(id) => store::work(Task::Shortcuts(id)),

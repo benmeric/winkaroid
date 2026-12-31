@@ -18,12 +18,14 @@ The app speaks English and Turkish. It runs on Android 8.0 and later, on 64 and 
 - Widgets from your other apps, as they are or matched to your theme
 - An app list with several styles, sorting, groups and an alphabet strip
 - A page on the left with search, weather, tasks and news
-- Themes, backgrounds, effects, icon styles and ready-made layouts
+- Ready-made themes and layouts, multicolour schemes, backgrounds and effects, plus three slots for your own themes
+- Backup and restore of the whole setup as text
 
 ## Install
 1. Download `WinKaroid.apk` from [Releases](https://github.com/benmeric/winkaroid/releases/latest) and open it on the phone. Allow installing from this source if Android asks.
 2. Press the home button and choose **WinKaroid**. If the phone does not ask, look for *Default apps > Home app* in the phone's settings.
 3. For live tiles with your notifications, open WinKaroid's settings and turn on **notification access**.
+   Android 13 and later lock this for apps installed outside the store. If you see *Restricted setting* or *App was denied access*, open the phone's *Settings > Apps > WinKaroid*, tap the three dots and choose **Allow restricted settings**, then try again.
 4. If the phone closes WinKaroid in the background, turn off battery restrictions for it.
 
 ## Updates
