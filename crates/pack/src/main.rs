@@ -33,7 +33,10 @@ fn main() {
         let so = std::fs::read(root.join("target").join(target).join("release/libkaro.so")).expect("libkaro.so");
         libs.push((format!("lib/{abi}/libkaro.so"), so));
     }
-    for (file, sade) in [("WinKaroid.apk", false), ("WinKaroid-sade.apk", true)] {
+    // "-- sade": bildirim ve takvim erişimi istemeyen sürüm
+    let sade = std::env::args().nth(1).as_deref() == Some("sade");
+    {
+        let file = if sade { "WinKaroid-sade.apk" } else { "WinKaroid.apk" };
         let mut z = zip::Zip::default();
         z.add("AndroidManifest.xml", &axml::manifest(env!("CARGO_PKG_VERSION"), sade), 4);
         z.add("resources.arsc", &axml::resources("com.rumer.winkaroid", &RES), 4);

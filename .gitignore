@@ -1,0 +1,7 @@
+target/
+anahtar/
+*.apk
+karo-yedek.tar.gz
+eski/
+Claude outputs/
+kurulum-gunlugu.txt

@@ -26,9 +26,6 @@ The app speaks English and Turkish. It runs on Android 8.0 and later, on 64 and 
 3. For live tiles with your notifications, open WinKaroid's settings and turn on **notification access**.
 4. If the phone closes WinKaroid in the background, turn off battery restrictions for it.
 
-`WinKaroid-sade.apk` is the same app without notification and calendar access. Use it if your phone blocks the
-full version; you can install the full version over it later.
-
 ## Updates
 When a new version is out, a note appears on the home screen. **Settings > about > update now** downloads it from this
 repository, and Android asks you to confirm. Your settings and layout stay. You can turn the check off on the same page.

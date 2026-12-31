@@ -14,9 +14,6 @@ Uygulama Türkçe ve İngilizcedir. Android 8.0 ve üstü, 64 ve 32 bit ARM tele
 3. WinKaroid ayarları > **bildirim erişimi**: canlı kutucuklar için açın.
 4. Telefon arka planda kapatırsa: uygulama bilgisi > Pil tasarrufu > "Kısıtlama yok" ve varsa Otomatik başlatma açık.
 
-`WinKaroid-sade.apk` aynı uygulamanın bildirim ve takvim erişimi istemeyen hâlidir; `WinKaroid.apk`
-engellenirse kullanılır ve sonradan `WinKaroid.apk` üstüne kurulabilir.
-
 ## Güncelleme
 Yeni sürüm çıkınca ana sayfada haber görünür. **Ayarlar > hakkında > şimdi güncelle** yeni sürümü bu depodan indirir;
 son onayı Android'in kendi penceresi ister. Ayarların ve düzenin kalır. Denetleme aynı sayfadan kapatılabilir.
@@ -87,7 +84,7 @@ Bazı telefonlarda Wi-Fi ve mobil veri her uygulama için ayrı kapatılabilir. 
 ## Yeni sürüm yayımlama (geliştirici için)
 1. `Cargo.toml` içindeki sürümü yükseltin ve derleyin.
 2. GitHub'da **Releases > Draft a new release**: etiket `v4.3.0` gibi, sürümle aynı olsun.
-3. `WinKaroid.apk` ve `WinKaroid-sade.apk` dosyalarını adlarını değiştirmeden ekleyin, yenilikleri yazın, **Publish release** deyin.
+3. `WinKaroid.apk` dosyasını adını değiştirmeden ekleyin, yenilikleri yazın, **Publish release** deyin.
 
 Taslak ve "pre-release" işaretli sürümler kullanıcılara haber verilmez.
 
