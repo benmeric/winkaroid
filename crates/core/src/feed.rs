@@ -967,7 +967,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
                 card(a, cv, t, r, false);
                 match &a.rates {
                     Some(x) => {
-                        let v = [("USD", "TRY"), ("EUR", "TRY"), ("GBP", "TRY"), ("EUR", "USD")];
+                        let v = if crate::tr::english() { [("EUR", "USD"), ("GBP", "USD"), ("USD", "JPY"), ("USD", "TRY")] } else { [("USD", "TRY"), ("EUR", "TRY"), ("GBP", "TRY"), ("EUR", "USD")] };
                         for (i, (f, to)) in v.iter().enumerate() {
                             let x0 = r.x + 12.0 * s + i as f32 * (r.w - 12.0 * s) / 4.0;
                             cv.text(&format!("{f}/{to}"), x0, r.y + 22.0 * s, Light, 12.0 * s, t.dim);

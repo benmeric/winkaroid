@@ -23,7 +23,7 @@ fn main() {
     for (target, abi) in TARGETS {
         let ok = Command::new(&cargo)
             .current_dir(&root)
-            .args(["build", "--release", "-p", "karo-android", "--target", target])
+            .args(["--config", "android.toml", "build", "--release", "-p", "karo-android", "--target", target])
             .status()
             .expect("cargo çalıştırılamadı");
         if !ok.success() {

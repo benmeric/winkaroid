@@ -863,8 +863,8 @@ fn net(u: &mut Ui, cv: &mut Canvas) {
     cv.icon(icon, r.x + 34.0 * s, r.cy(), 31.0 * s, WHITE);
     cv.paragraph(txt, r.x + 64.0 * s, r.y + 32.0 * s, Light, 17.5 * s, WHITE, r.w - 78.0 * s, 2);
     u.y += r.h + 14.0 * s;
-    u.head(cv, l("Redmi ve Xiaomi'de izin verme", "Allowing it on Redmi and Xiaomi"));
-    u.text(cv, l("Bu telefonlarda her uygulamanın Wi-Fi ve mobil veri izni ayrı ayrı kapatılabiliyor. WinKaroid bunu kendi açamaz, sayfayı senin için açar:", "These phones can block Wi-Fi and mobile data per app. WinKaroid cannot change that itself, but it opens the page for you:"));
+    u.head(cv, l("İnternet izni verme", "Allowing internet access"));
+    u.text(cv, l("Bazı telefonlarda her uygulamanın Wi-Fi ve mobil veri izni ayrı ayrı kapatılabiliyor. WinKaroid bunu kendi açamaz, sayfayı senin için açar:", "Some phones can block Wi-Fi and mobile data per app. WinKaroid cannot change that itself, but it opens the page for you:"));
     u.button(cv, l("1. WinKaroid'in sayfasını aç", "1. open WinKaroid's page"), l("Açılan sayfada \"Veri kullanımını kısıtla\" satırına dokun. Wi-Fi, SIM 1 ve SIM 2 kutularının hepsini işaretle, Tamam de ve buraya dön.", "Tap \"Restrict data usage\", tick Wi-Fi, SIM 1 and SIM 2, press OK and come back."), Set::NetInfo);
     u.button(cv, l("2. veri tasarrufundan muaf tut", "2. exempt from data saver"), if n.saver { l("Veri tasarrufu şu an açık: WinKaroid'i serbest bırak.", "Data saver is on now: let WinKaroid through.") } else { l("Veri tasarrufu kullanıyorsan WinKaroid'in yanındaki anahtarı aç.", "If you use data saver, turn on the switch next to WinKaroid.") }, Set::NetFree);
     u.button(cv, if a.live.testing { l("sınanıyor…", "testing…") } else { l("3. bağlantıyı sına", "3. test the connection") }, "", Set::NetTest);

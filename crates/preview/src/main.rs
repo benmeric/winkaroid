@@ -812,6 +812,14 @@ fn main() {
         ("com.miui.fm/.Main", "FM radyo"), ("com.miui.securitycenter/.Main", "Güvenlik"),
     ];
     let third = ["Yazışma", "Şarkılık", "Çizim Defteri", "Haber Turu", "İğne İplik", "Ilgaz Hava", "Öğün", "Ufuk Harita", "Bankam", "Zıpla", "123 Say", "Gezi Günlüğü", "Podcast Kulübü", "Кино", "Çok uzun isimli bir uygulama örneği burada"];
+    let en = std::env::args().nth(2).as_deref() == Some("vitrin");
+    let sys_en = ["Phone", "Contacts", "Messages", "Camera", "Gallery", "Browser", "Settings", "Calendar", "Clock", "Calculator", "Files", "Music", "Notes", "Recorder", "FM radio", "Security"];
+    let sys: Vec<(&str, &str)> = sys.iter().zip(sys_en).map(|(x, e)| (x.0, if en { e } else { x.1 })).collect();
+    let third = if en {
+        ["Chatter", "Songbook", "Sketchpad", "News Round", "Needle & Thread", "Peak Weather", "Mealtime", "Horizon Maps", "My Bank", "Hopper", "123 Count", "Travel Diary", "Podcast Club", "Field Guide", "Star Atlas"]
+    } else {
+        third
+    };
     let mut apps: Vec<AppInfo> = sys.iter().map(|(i, l)| AppInfo { id: format!("{i}#0"), label: l.to_string(), system: true, installed: 1, cat: -1 }).collect();
     for (i, l) in third.iter().enumerate() {
         let installed = if i == 6 { 1_798_599_000_000 } else { 1 };
@@ -832,6 +840,9 @@ fn main() {
     s.shot("01-acilis");
     s.run(1.2);
     s.shot("02-ilk-duzen");
+    if en {
+        return showcase(&mut s);
+    }
     if std::env::args().nth(2).as_deref() == Some("dongu") {
         return life(&mut s);
     }
@@ -1168,4 +1179,74 @@ fn about42(s: &mut Sim) {
     s.app.open(app::Page::Index);
     s.run(0.8);
     s.shot("g9-ayarlarda-haber");
+}
+
+/// README görselleri: İngilizce, uydurma verilerle
+fn showcase(s: &mut Sim) {
+    use karo_core::update;
+    s.app.event(Event::SystemEnglish(true));
+    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false }));
+    s.app.city = Some(("London, United Kingdom".into(), 51.5, -0.12));
+    s.setting(Set::Pick(app::Pick::Ime, 0));
+    s.app.event(Event::Http { tag: 0, body: Ok(weather(61)) });
+    s.app.event(Event::Http { tag: 1, body: Ok(r#"{"base":"EUR","date":"2026-12-29","rates":{"USD":1.17,"TRY":52.4,"GBP":0.87,"JPY":183.0}}"#.into()) });
+    s.app.event(Event::Http { tag: update::NET_UPDATE, body: Err("HTTP 404".into()) });
+    s.app.event(Event::Photos(vec![picture(768, 500, 1.0), picture(600, 768, 2.0), picture(700, 700, 3.0)]));
+    let n = |c, t: &str, x: &str| Notif { count: c, title: t.into(), text: x.into(), when: c as i64, media: false };
+    s.app.event(Event::Notifs(HashMap::from([
+        ("com.android.mms".to_string(), n(2, "Emma", "Are you coming for dinner tonight?")),
+        ("ornek.app0".to_string(), n(5, "Weekend group", "Leo: Meet at the pier at ten")),
+    ])));
+    s.setting(Set::Layout(4));
+    s.run(1.5);
+    s.shot("a1-home");
+    s.setting(Set::Layout(0));
+    s.setting(Set::Pick(app::Pick::Ground, 5));
+    s.run(4.0);
+    s.shot("a2-home");
+    s.app.start.to(900.0);
+    s.run(1.5);
+    s.shot("a3-home");
+    s.app.event(Event::Home);
+    s.run(1.0);
+    s.log.clear();
+    s.app.live.wait.clear();
+    (s.app.live.quake_at, s.app.live.news_at) = (0, 0);
+    s.swipe((250.0, 1500.0), (900.0, 1510.0), 0.12, true);
+    s.run(0.6);
+    let titles = ["Two new ferries join the harbour line", "Libraries stay open over the holidays", "Snow expected in the northern hills", "Young chess players reach the final", "Old railway station becomes a museum", "Spring festival opens for entries"];
+    let items: String = titles.iter().enumerate().map(|(i, t)| format!("<item><title>{t}</title><link>https://example.test/{i}</link><imageUrl>https://example.test/{i}.jpg</imageUrl><pubDate>Wed, 30 Dec 2026 0{}:20:00 +0300</pubDate></item>", 9 - i)).collect();
+    let asked: Vec<u8> = s.log.iter().filter_map(|a| if let Action::Http(r) = a { (r.tag >= 32).then_some(r.tag) } else { None }).collect();
+    for t in asked {
+        s.app.event(Event::Http { tag: t, body: Ok(format!("<rss><channel>{items}</channel></rss>")) });
+    }
+    s.run(0.3);
+    let shots: Vec<(u8, String)> = s.log.iter().filter_map(|a| if let Action::NewsImage { slot, url } = a { Some((*slot, url.clone())) } else { None }).collect();
+    for (i, (slot, url)) in shots.into_iter().enumerate() {
+        s.app.event(Event::NewsImage { slot, url, image: Some(picture(640, 360, i as f32)) });
+    }
+    s.run(0.6);
+    s.shot("b1-feed");
+    s.app.event(Event::Home);
+    s.run(1.0);
+    s.swipe((900.0, 1200.0), (300.0, 1220.0), 0.12, true);
+    s.run(1.0);
+    s.poke(Hit::MenuStyle);
+    s.run(0.8);
+    s.shot("c1-apps");
+    s.app.event(Event::Home);
+    s.run(1.0);
+    s.app.open(Page::Tile(s.app.tiles[0].uid));
+    s.run(0.8);
+    s.shot("d1-edit");
+    s.app.event(Event::Home);
+    s.run(0.8);
+    s.app.open(Page::Gallery);
+    s.run(1.0);
+    s.shot("d2-gallery");
+    s.app.event(Event::Home);
+    s.run(0.8);
+    s.app.open(Page::About);
+    s.run(0.8);
+    s.shot("d3-about");
 }

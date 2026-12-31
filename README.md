@@ -1,113 +1,86 @@
 # WinKaroid
 
-Rust ile yazılmış, canlı kutucuklu, hızlı bir Android ana ekranı. **Ücretsiz, reklamsız ve açık kaynak (GPL-3.0).**
+English · **[Türkçe](README.tr.md)**
 
-*A fast, live tile home screen for Android, written in Rust. Free, no ads, open source. The app speaks Turkish and English. [English summary below](#english).*
+A fast, live tile home screen for Android, written in Rust. **Free, no ads, no locked features, open source (GPL-3.0).**
+The app speaks English and Turkish. It runs on Android 8.0 and later, on 64 and 32 bit ARM phones.
 
-**[Son sürümü indir / Download](https://github.com/benmeric/winkaroid/releases/latest)**
+**[Download the latest version](https://github.com/benmeric/winkaroid/releases/latest)**
 
-![Ana sayfa ve sol sayfa](docs/ana-sayfa.jpg)
-![Menü, kutucuk düzenleme ve hakkında](docs/menu-ve-ayarlar.jpg)
+![Home screen and the left page](docs/ana-sayfa.jpg)
+![App list, tile editor and the about page](docs/menu-ve-ayarlar.jpg)
 
-Android 8.0 ve üstü, 64 ve 32 bit ARM telefonlar için derlenir; Redmi Note 8 düşünülerek yapıldı.
-Görüntüler örnek verilerle bilgisayarda alınmıştır.
+*Screenshots are rendered on a computer with sample data.*
 
-## Kurulum
-1. `WinKaroid.apk` dosyasını telefona atın ve açın ("bilinmeyen kaynaklara" izin verin).
-   USB ile: `adb install -r WinKaroid.apk` (MIUI'de geliştirici seçeneklerinden "USB üzerinden yükle" açık olmalı).
-2. Ana ekran tuşuna basın, **WinKaroid**'i seçin. MIUI sormazsa: Ayarlar > Uygulamalar > Varsayılan uygulamalar > Ana ekran.
-3. WinKaroid ayarları > **bildirim erişimi**: canlı kutucuklar için açın.
-4. MIUI arka planda kapatırsa: uygulama bilgisi > Pil tasarrufu > "Kısıtlama yok" ve Otomatik başlatma açık.
+## Features
+- Live tiles you can move, resize, colour and group into folders
+- Many built-in widgets: weather, clocks, calendar, battery, rates, to-do lists and more
+- Widgets from your other apps, as they are or matched to your theme
+- An app list with several styles, sorting, groups and an alphabet strip
+- A page on the left with search, weather, tasks and news
+- Themes, backgrounds, effects, icon styles and ready-made layouts
 
-`WinKaroid-sade.apk` aynı uygulamanın bildirim ve takvim erişimi istemeyen hâlidir; `WinKaroid.apk`
-engellenirse kullanılır ve sonradan `WinKaroid.apk` üstüne kurulabilir.
+## Install
+1. Download `WinKaroid.apk` from [Releases](https://github.com/benmeric/winkaroid/releases/latest) and open it on the phone. Allow installing from this source if Android asks.
+2. Press the home button and choose **WinKaroid**. If the phone does not ask, look for *Default apps > Home app* in the phone's settings.
+3. For live tiles with your notifications, open WinKaroid's settings and turn on **notification access**.
+4. If the phone closes WinKaroid in the background, turn off battery restrictions for it.
 
-## Güncelleme
-Yeni sürüm çıkınca ana sayfada haber görünür. **Ayarlar > hakkında > şimdi güncelle** yeni sürümü bu depodan indirir;
-son onayı Android'in kendi penceresi ister. Ayarların ve düzenin kalır. Denetleme aynı sayfadan kapatılabilir.
+`WinKaroid-sade.apk` is the same app without notification and calendar access. Use it if your phone blocks the
+full version; you can install the full version over it later.
 
-## Kullanım
-| Hareket | Sonuç |
+## Updates
+When a new version is out, a note appears on the home screen. **Settings > about > update now** downloads it from this
+repository, and Android asks you to confirm. Your settings and layout stay. You can turn the check off on the same page.
+
+## How to use it
+| Do this | To |
 |---|---|
-| Ayarlar > kutu ekle | Widget galerisi (87 kutu ve diğer uygulamaların widget'ları) |
-| Kutuya basılı tut | Taşı, boyutlandır, kaldır; kalem ile adını, rengini, uygulamasını değiştir |
-| Kutuyu başka birinin ortasına bırak | Klasör |
-| Sola kaydır | Uygulama menüsü; sağ üstteki iki düğme sırayı ve tarzı değiştirir |
-| Menüde uygulamaya basılı tut | Sabitle, gruba taşı, gizle, kaldır |
-| Başlangıcı en üstteyken aşağı çek | Bildirim paneli (ayarlardan değişir) |
-| Menüde uygulamaya basılı tutup başka uygulamanın üstüne sürükle | Klasör (grup) yapar |
-| Menünün sağındaki harflerde parmağını gezdir | O harfe gider |
-| Sağa kaydır | Sol sayfa: arama, yapay zekâ, hava, haberler |
-| Düzenlerken sağ alt köşeden çek | Kutucuğu istediğin boya getirir |
-| Düzenlerken bir kutucuğun ortasında yarım saniye bekle | Klasör yapar |
+| Hold a tile | move, resize, edit or remove it |
+| Drop a tile on the middle of another | make a folder |
+| Swipe left | open the app list |
+| Hold an app in the list | pin, group, hide or uninstall it |
+| Swipe right | open search, weather and news |
+| Pull down at the top of the home screen | open the notification shade |
+| Settings > add a tile | see every widget |
 
-## İnternet
-WinKaroid'in kendi sunucusu yoktur. Bağlandığı yerler:
+## Privacy
+There is no account, no tracking and no WinKaroid server. The contents of your notifications never leave the phone.
+Data comes straight from these public sources, and only for the features you use:
 
-- Hava ve şehir arama: `api.open-meteo.com`, `geocoding-api.open-meteo.com`; yanıt vermezse `api.met.no`. Yalnız seçilen şehrin koordinatı gider.
-- Güncelleme: `api.github.com` (yaklaşık 12 saatte bir) ve yalnız sen istersen `github.com` indirmesi; hakkında sayfası açılınca bağış adresi için `raw.githubusercontent.com`
-- Kurlar: `api.frankfurter.dev`
-- Haberler: sol sayfa açılınca ya da manşet kutusu eklenmişse, ayarlarda açık olan kaynakların RSS adresleri ve haber resimleri
-- Depremler: `servisnet.afad.gov.tr` (sol sayfadaki kart ya da deprem kutusu açıksa)
-- Yapay zekâ: yalnız kendi API anahtarınızı girip soru sorduğunuzda, seçtiğiniz servis (Anthropic, OpenAI ya da Google). Anahtar telefonda, WinKaroid'in özel klasöründe durur.
-- Ücretsiz oyunlar ve Steam fırsatları: `store-site-backend-static.ak.epicgames.com`, `store.steampowered.com` (yalnız bu kutular eklenmişse)
-- Altın ve gümüş: `api.gold-api.com` · Hava kalitesi: `air-quality-api.open-meteo.com` · Tarihte bugün ve merak edilenler: `tr.wikipedia.org` (yalnız bu kutular eklenmişse)
-- Kripto: `api.coingecko.com` · YouTube abone sayacı: `www.youtube.com` (yalnız yazdığın kanalın herkese açık sayfası)
-- Namaz vakitleri ve özel günler internetsiz, telefonda hesaplanır
+- Weather and city search: `api.open-meteo.com`, `geocoding-api.open-meteo.com`, `air-quality-api.open-meteo.com`, with `api.met.no` as a backup. Only the coordinates of the city you choose are sent.
+- Exchange rates: `api.frankfurter.dev` · Crypto: `api.coingecko.com` · Gold and silver: `api.gold-api.com`
+- News: the RSS feeds switched on in settings, and their pictures
+- Earthquakes: `servisnet.afad.gov.tr` · Facts: Wikipedia
+- Free games and deals: `store-site-backend-static.ak.epicgames.com`, `store.steampowered.com`
+- Subscriber counter: the public `www.youtube.com` page of the channel you type
+- Updates: `api.github.com` about every 12 hours, and a download from `github.com` only when you ask for it. The about page also reads the donation link from `raw.githubusercontent.com`.
+- AI: only if you enter **your own** API key and ask something. The key is kept in WinKaroid's private folder on the phone and is sent only to the service you chose. This repository and the APK contain no API keys.
 
-Bildirimlerin içeriği hiçbir yere gönderilmez.
-
-Hava verisi: Open-Meteo.com (CC BY 4.0) ve MET Norway.
-
-## Bildirim izni açılmıyorsa
-WinKaroid ayarları > izinler ve sistem sayfasındaki üç adımı izleyin. Olmazsa telefonu USB ile bağlayıp `izin-ver.bat` çalıştırın.
-
-## Derleme
-Android SDK, NDK, Gradle ve Java gerekmez:
+## Build
+No Android SDK, NDK, Gradle or Java is needed:
 
     rustup target add aarch64-linux-android armv7-linux-androideabi
     cargo run --release -p karo-pack
 
-İlk derlemede `anahtar/` klasöründe size özel bir imza anahtarı üretilir. Klasörü saklayın ve paylaşmayın: güncellemeler ancak aynı
-anahtarla eski sürümün üstüne kurulur. Kendi derlemeniz bu yüzden buradaki APK'nın üstüne kurulmaz.
+The first build creates your own signing key in the `anahtar/` folder. Keep it safe and never share it: Android only
+installs an update that is signed with the same key. For the same reason, your own build will not install over the APK from
+this page. If you fork the project, change `REPO` in `crates/core/src/update.rs`.
 
-Projeyi çatallıyorsanız `crates/core/src/update.rs` içindeki `REPO` satırını kendi deponuzla değiştirin.
+- `crates/core` layout, touch, animation and drawing, independent of the platform
+- `crates/gl` OpenGL ES 3 renderer
+- `crates/android` the activity and system services through JNI
+- `crates/pack` manifest, dex, signing and the APK
+- `crates/preview` screenshots and stress tests without a phone (Linux + Mesa)
+- `stubs` empty libraries used only for linking
 
-## Yapı
-- `crates/core` düzen, dokunma, animasyon, çizim listesi (platformdan bağımsız)
-- `crates/gl` OpenGL ES 3 çizici
-- `crates/android` etkinlik, JNI ile sistem servisleri
-- `crates/pack` manifest, dex, imza ve apk üretimi
-- `crates/preview` telefonsuz ekran görüntüsü ve dayanıklılık testi (Linux + Mesa)
-- `stubs` bağlama için boş kütüphaneler (`build.sh` ile yeniden üretilir)
+The code comments are in Turkish.
 
-## Sorun olursa
-`adb logcat -s WinKaroid` günlüğü gösterir. Art arda üç açılış çökerse WinKaroid düzeni sıfırlayarak açılır.
-Kaldırmak ya da eski ana ekrana dönmek her zaman Android ayarlarından yapılabilir.
+## Problems and ideas
+Open an [issue](https://github.com/benmeric/winkaroid/issues). `adb logcat -s WinKaroid` shows the log.
 
-## İnternet gelmiyorsa
+## Licence
+© 2026 Meriç Yüzaklı. WinKaroid is licensed under [GPL-3.0](LICENSE). The font is Open Sans (OFL 1.1) and the icons are
+Material Symbols (Apache 2.0); their licences are in `crates/core/assets`. Weather data by Open-Meteo.com (CC BY 4.0) and MET Norway.
 
-Redmi/Xiaomi'de Wi-Fi ve mobil veri her uygulama için ayrı kapatılabilir. WinKaroid ayarları > İnternet sayfası doğru yeri açar ve bağlantıyı sınar.
-
-## Yeni sürüm yayımlama (geliştirici için)
-1. `Cargo.toml` içindeki sürümü yükseltin ve derleyin.
-2. GitHub'da **Releases > Draft a new release**: etiket `v4.3.0` gibi, sürümle aynı olsun.
-3. `WinKaroid.apk` ve `WinKaroid-sade.apk` dosyalarını adlarını değiştirmeden ekleyin, yenilikleri yazın, **Publish release** deyin.
-
-Taslak ve "pre-release" işaretli sürümler kullanıcılara haber verilmez.
-
-## English
-WinKaroid is a home screen with resizable live tiles, an app list, a news and search page, many built-in widgets,
-other apps' widgets, folders, themes and per-tile styling.
-
-- **Install:** download `WinKaroid.apk` from [Releases](https://github.com/benmeric/winkaroid/releases/latest), open it, then choose WinKaroid as your home app. Android 8.0+, ARM.
-- **Language:** Settings > language and keyboard.
-- **Update:** Settings > about. The app checks GitHub about every 12 hours and only downloads when you tap *update now*.
-- **Privacy:** no account, no tracking, no server of its own. Notification contents never leave the phone.
-- **Build:** no Android SDK, NDK, Gradle or Java needed: `cargo run --release -p karo-pack`.
-
-## Lisans
-© 2026 Meriç Yüzaklı. WinKaroid [GPL-3.0](LICENSE) ile lisanslıdır: kullanabilir, inceleyebilir, değiştirebilir ve aynı lisansla
-paylaşabilirsiniz. Yazı tipi Open Sans (OFL 1.1), simgeler Material Symbols (Apache 2.0); metinleri `crates/core/assets` içindedir.
-
-Bağımsız bir projedir; Microsoft ya da Google ile bağlantısı yoktur. Windows ve Android, sahiplerinin markalarıdır.
+This is an independent project, not affiliated with Microsoft or Google. Windows and Android are trademarks of their owners.
