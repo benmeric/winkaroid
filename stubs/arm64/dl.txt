@@ -1,0 +1,2 @@
+dl_iterate_phdr
+dlsym

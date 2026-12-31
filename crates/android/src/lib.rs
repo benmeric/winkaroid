@@ -1,0 +1,17 @@
+//! WinKaroid'in Android katmanı. Etkinlik, dokunma, çizim ve sistem servisleri Rust'tan sürülür;
+//! Java tarafında yalnızca Android'in zorunlu kıldığı, gövdesi boş üç sınıf vardır (bkz. `pack`).
+#![cfg(target_os = "android")]
+#![allow(clippy::missing_safety_doc)]
+
+mod activity;
+mod ffi;
+mod host;
+mod jni;
+mod render;
+mod store;
+mod sys;
+
+macro_rules! log {
+    ($($a:tt)*) => { $crate::ffi::log(&format!($($a)*)) };
+}
+pub(crate) use log;

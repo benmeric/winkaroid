@@ -1,0 +1,13 @@
+[package]
+name = "karo-preview"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+karo-core = { path = "../core" }
+karo-gl = { path = "../gl" }
+glow = "0.16"
+libloading = "0.8"
+png = "0.17"

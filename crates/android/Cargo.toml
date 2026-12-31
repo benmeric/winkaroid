@@ -1,0 +1,20 @@
+[package]
+name = "karo-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "karo"
+crate-type = ["cdylib"]
+
+[dependencies]
+karo-core = { path = "../core" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+karo-gl = { path = "../gl" }
+glow = "0.16"
+jni-sys = "=0.3.0"
+libc = "0.2"
+sha2 = "0.10"

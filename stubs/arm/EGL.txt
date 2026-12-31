@@ -1,0 +1,12 @@
+eglChooseConfig
+eglCreateContext
+eglCreateWindowSurface
+eglDestroySurface
+eglGetConfigAttrib
+eglGetDisplay
+eglGetError
+eglGetProcAddress
+eglInitialize
+eglMakeCurrent
+eglQuerySurface
+eglSwapBuffers
