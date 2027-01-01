@@ -1,9 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/gl", "crates/android", "crates/pack", "crates/preview"]
+members = ["crates/core", "crates/gl", "crates/android", "crates/pack", "crates/preview", "crates/kit", "apps/silgi", "apps/katla"]
+default-members = ["crates/core", "crates/gl", "crates/android", "crates/pack", "crates/preview"]
 
 [workspace.package]
-version = "4.4.0"
+version = "5.0.0"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/benmeric/winkaroid"
@@ -14,6 +15,23 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Uygulama çalıştırıcısı APK'yı büyütmesin
+[profile.release.package.wasmi]
+opt-level = "s"
+[profile.release.package.wasmi_core]
+opt-level = "s"
+[profile.release.package.wasmi_ir]
+opt-level = "s"
+[profile.release.package.wasmi_collections]
+opt-level = "s"
+[profile.release.package.wasmparser]
+opt-level = "s"
+
+# Mağaza uygulamaları küçük olsun
+[profile.app]
+inherits = "release"
+opt-level = "s"
 
 [profile.dev]
 opt-level = 1

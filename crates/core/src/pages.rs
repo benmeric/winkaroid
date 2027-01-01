@@ -14,6 +14,9 @@ use crate::view::{app_icon, ease_out, pose, Theme};
 use crate::weather as wx;
 use crate::widgets::{self, W};
 
+#[path = "shop.rs"]
+pub mod shop;
+
 struct Ui<'a> {
     a: &'a App,
     t: &'a Theme,
@@ -210,6 +213,8 @@ pub(crate) fn title(a: &App, p: Page) -> String {
     match p {
         Page::Index => l("ayarlar", "settings"),
         Page::About => l("hakkında", "about"),
+        Page::Store | Page::Goods => l("mağaza", "store"),
+        Page::Run => "",
         Page::Power => l("pil ve performans", "battery and speed"),
         Page::Center => l("hızlı düğmeler", "quick actions"),
         Page::Look => l("tema ve renk", "theme and colour"),
@@ -255,6 +260,7 @@ pub(crate) fn page_icon(p: Page) -> char {
         Page::Net => ic::WIFI,
         Page::System => ic::SECURITY,
         Page::About => ic::INFO,
+        Page::Store | Page::Goods => ic::STOREFRONT,
         Page::Power => ic::ENERGY_SAVINGS_LEAF,
         Page::Center => ic::TOUCH_APP,
         _ => ic::SETTINGS,
@@ -327,9 +333,17 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
         cv.transform(Mat::translate((1.0 - turn) * a.w * 0.25, 0.0));
         cv.fade(turn);
     }
+    if a.shown == Page::Run {
+        a.draw_mini(cv);
+        cv.restore();
+        cv.restore();
+        return;
+    }
     let sc = a.set.shown();
     let m = 20.0 * s;
     let mut u = Ui { a, t, s, m, y: a.top - sc };
+    let shop = matches!(a.shown, Page::Store | Page::Goods);
+    if !shop {
     cv.text("WINKAROID", m, u.y + 30.0 * s, Bold, 14.0 * s, t.acc);
     let name = title(a, a.shown);
     let mut z = 46.0 * s;
@@ -338,6 +352,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
     }
     cv.text_fit(&name, m - 2.0 * s, u.y + 76.0 * s + sc.max(0.0) * 0.25, Light, z, t.fg.a(1.0 - sc / (90.0 * s)), a.w - m);
     u.y += 100.0 * s;
+    }
     let c = &a.cfg;
     match a.shown {
         Page::Index => {
@@ -384,7 +399,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             type Group<'a> = (&'a str, Vec<(Page, &'a str)>);
             let groups: [Group; 4] = [
                 (l("Görünüm", "Look"), vec![(Page::Look, look.as_str()), (Page::Back, bg), (Page::Tiles, ["4", "6", "8"][c.grid.min(2) as usize]), (Page::Icons, ground::names()[c.ground.min(5) as usize]), (Page::Faces, effect)]),
-                (l("Sayfalar", "Pages"), vec![(Page::Layouts, ""), (Page::Gallery, ""), (Page::Menu, menu), (Page::Feed, if c.feed { engine } else { l("Kapalı", "Off") }), (Page::Bars, "")]),
+                (l("Sayfalar", "Pages"), vec![(Page::Store, ""), (Page::Layouts, ""), (Page::Gallery, ""), (Page::Menu, menu), (Page::Feed, if c.feed { engine } else { l("Kapalı", "Off") }), (Page::Bars, "")]),
                 (l("Akıllı", "Smart"), vec![(Page::Ai, a.service().map_or("", |x| x.1.name)), (Page::Weather, city), (Page::Roles, "")]),
                 (l("Telefon", "Phone"), vec![(Page::Moves, ""), (Page::Typing, if tr::english() { "English" } else { "Türkçe" }), (Page::Net, net), (Page::Power, if a.saving() { l("Tasarruf açık", "Saver on") } else { "" }), (Page::System, ""), (Page::About, env!("CARGO_PKG_VERSION"))]),
             ];
@@ -399,6 +414,8 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
                 u.y += 14.0 * s;
             }
         }
+        Page::Store | Page::Goods => shop::draw(&mut u, cv),
+        Page::Run => {}
         Page::Net => net(&mut u, cv),
         Page::About => about(&mut u, cv),
         Page::Power => power(&mut u, cv),

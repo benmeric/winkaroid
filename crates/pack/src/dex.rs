@@ -1,4 +1,4 @@
-//! Android'in Java sınıfı olarak istediği üç kabuk. Hepsinin yöntemleri `native`dir ve
+//! Android'in Java sınıfı olarak istediği kabuklar. Hepsinin yöntemleri `native`dir ve
 //! `crates/android` içindeki Rust işlevlerine gider; burada yalnızca libkaro.so yüklenir.
 use sha1::{Digest, Sha1};
 use std::collections::BTreeSet;
@@ -6,35 +6,80 @@ use std::collections::BTreeSet;
 struct Class {
     name: &'static str,
     sup: &'static str,
-    /// (ad, parametreler, erişim)
-    methods: &'static [(&'static str, &'static [&'static str], u32)],
+    faces: &'static [&'static str],
+    /// Kurucunun parametresi (en çok bir tane)
+    make: &'static [&'static str],
+    /// (ad, parametreler, dönüş, erişim)
+    methods: &'static [(&'static str, &'static [&'static str], &'static str, u32)],
 }
+const STR: &str = "Ljava/lang/String;";
+const WEB: &str = "Landroid/webkit/WebView;";
+const ASK: &str = "Landroid/webkit/WebResourceRequest;";
 const SBN: &str = "Landroid/service/notification/StatusBarNotification;";
 const PUBLIC_NATIVE: u32 = 0x101;
 const PROTECTED_NATIVE: u32 = 0x104;
-const CLASSES: [Class; 3] = [
+const CLASSES: [Class; 6] = [
     Class {
         name: "Lcom/rumer/winkaroid/Listener;",
         sup: "Landroid/service/notification/NotificationListenerService;",
+        faces: &[],
+        make: &[],
         methods: &[
-            ("onListenerConnected", &[], PUBLIC_NATIVE),
-            ("onListenerDisconnected", &[], PUBLIC_NATIVE),
-            ("onNotificationPosted", &[SBN], PUBLIC_NATIVE),
-            ("onNotificationRemoved", &[SBN], PUBLIC_NATIVE),
+            ("onListenerConnected", &[], "V", PUBLIC_NATIVE),
+            ("onListenerDisconnected", &[], "V", PUBLIC_NATIVE),
+            ("onNotificationPosted", &[SBN], "V", PUBLIC_NATIVE),
+            ("onNotificationRemoved", &[SBN], "V", PUBLIC_NATIVE),
         ],
     },
     Class {
         name: "Lcom/rumer/winkaroid/Main;",
         sup: "Landroid/app/NativeActivity;",
+        faces: &[],
+        make: &[],
         methods: &[
-            ("onNewIntent", &["Landroid/content/Intent;"], PROTECTED_NATIVE),
-            ("onActivityResult", &["I", "I", "Landroid/content/Intent;"], PROTECTED_NATIVE),
+            ("onNewIntent", &["Landroid/content/Intent;"], "V", PROTECTED_NATIVE),
+            ("onActivityResult", &["I", "I", "Landroid/content/Intent;"], "V", PROTECTED_NATIVE),
         ],
     },
     Class {
         name: "Lcom/rumer/winkaroid/Receiver;",
         sup: "Landroid/content/BroadcastReceiver;",
-        methods: &[("onReceive", &["Landroid/content/Context;", "Landroid/content/Intent;"], PUBLIC_NATIVE)],
+        faces: &[],
+        make: &[],
+        methods: &[("onReceive", &["Landroid/content/Context;", "Landroid/content/Intent;"], "V", PUBLIC_NATIVE)],
+    },
+    // Mağazadaki tarayıcı için: Android'in web motorundan haber alan üç sınıf
+    Class {
+        name: "Lcom/rumer/winkaroid/Web;",
+        sup: WEB,
+        faces: &[],
+        make: &["Landroid/content/Context;"],
+        methods: &[("dispatchKeyEvent", &["Landroid/view/KeyEvent;"], "Z", PUBLIC_NATIVE)],
+    },
+    Class {
+        name: "Lcom/rumer/winkaroid/WebChrome;",
+        sup: "Landroid/webkit/WebChromeClient;",
+        faces: &[],
+        make: &[],
+        methods: &[("onProgressChanged", &[WEB, "I"], "V", PUBLIC_NATIVE), ("onReceivedTitle", &[WEB, STR], "V", PUBLIC_NATIVE)],
+    },
+    Class {
+        name: "Lcom/rumer/winkaroid/WebNews;",
+        sup: "Landroid/webkit/WebViewClient;",
+        faces: &["Landroid/webkit/DownloadListener;", "Landroid/webkit/WebView$FindListener;"],
+        make: &[],
+        methods: &[
+            ("shouldInterceptRequest", &[WEB, ASK], "Landroid/webkit/WebResourceResponse;", PUBLIC_NATIVE),
+            ("shouldOverrideUrlLoading", &[WEB, ASK], "Z", PUBLIC_NATIVE),
+            ("onPageStarted", &[WEB, STR, "Landroid/graphics/Bitmap;"], "V", PUBLIC_NATIVE),
+            ("onPageFinished", &[WEB, STR], "V", PUBLIC_NATIVE),
+            ("doUpdateVisitedHistory", &[WEB, STR, "Z"], "V", PUBLIC_NATIVE),
+            ("onReceivedError", &[WEB, ASK, "Landroid/webkit/WebResourceError;"], "V", PUBLIC_NATIVE),
+            ("onReceivedSslError", &[WEB, "Landroid/webkit/SslErrorHandler;", "Landroid/net/http/SslError;"], "V", PUBLIC_NATIVE),
+            ("onRenderProcessGone", &[WEB, "Landroid/webkit/RenderProcessGoneDetail;"], "Z", PUBLIC_NATIVE),
+            ("onDownloadStart", &[STR, STR, STR, STR, "J"], "V", PUBLIC_NATIVE),
+            ("onFindResultReceived", &["I", "I", "Z"], "V", PUBLIC_NATIVE),
+        ],
     },
 ];
 
@@ -50,32 +95,32 @@ fn align(v: &mut Vec<u8>) {
         v.push(0);
     }
 }
-fn shorty(p: &[&str]) -> &'static str {
-    match p {
-        [] => "V",
-        [_] => "VL",
-        [_, _] => "VLL",
-        _ => "VIIL", // onActivityResult
-    }
+/// Dönüş ve parametrelerin tek harfli özeti
+fn shorty(ret: &str, p: &[&str]) -> String {
+    std::iter::once(&ret).chain(p).map(|t| if t.len() == 1 { t } else { "L" }).collect()
 }
 
 pub fn build() -> Vec<u8> {
     const SYS: &str = "Ljava/lang/System;";
-    const STR: &str = "Ljava/lang/String;";
+    /// (sınıf, ad, dönüş ve parametreler)
     type Method = (&'static str, &'static str, Vec<&'static str>);
-    let mut methods: Vec<Method> = vec![(SYS, "loadLibrary", vec![STR])];
+    let with = |ret: &'static str, p: &[&'static str]| std::iter::once(ret).chain(p.iter().copied()).collect::<Vec<_>>();
+    let mut methods: Vec<Method> = vec![(SYS, "loadLibrary", with("V", &[STR]))];
     for c in &CLASSES {
-        methods.push((c.sup, "<init>", vec![]));
-        methods.push((c.name, "<init>", vec![]));
-        methods.push((c.name, "<clinit>", vec![]));
-        methods.extend(c.methods.iter().map(|m| (c.name, m.0, m.1.to_vec())));
+        methods.push((c.sup, "<init>", with("V", c.make)));
+        methods.push((c.name, "<init>", with("V", c.make)));
+        methods.push((c.name, "<clinit>", with("V", &[])));
+        methods.extend(c.methods.iter().map(|m| (c.name, m.0, with(m.2, m.1))));
     }
     let mut types: BTreeSet<&str> = BTreeSet::from(["V"]);
+    types.extend(CLASSES.iter().flat_map(|c| c.faces));
+    let short: Vec<String> = methods.iter().map(|m| shorty(m.2[0], &m.2[1..])).collect();
     let mut strings: BTreeSet<&str> = BTreeSet::from(["karo"]);
+    strings.extend(short.iter().map(|s| s.as_str()));
     for (c, n, p) in &methods {
         types.insert(c);
         types.extend(p);
-        strings.extend([*n, shorty(p)]);
+        strings.insert(n);
     }
     strings.extend(&types);
     let strings: Vec<&str> = strings.into_iter().collect();
@@ -105,11 +150,13 @@ pub fn build() -> Vec<u8> {
     let mut code = vec![];
     for c in &CLASSES {
         let clinit = [0x001a, sid("karo") as u16, 0x1071, mid(SYS, "loadLibrary") as u16, 0, 0x000e];
-        let init = [0x1070, mid(c.sup, "<init>") as u16, 0, 0x000e];
-        for (ins, body) in [(0u16, &clinit[..]), (1, &init[..])] {
+        // Parametresi varsa onu da üst sınıfa verir: invoke-direct {v0, v1}
+        let n = c.make.len() as u16;
+        let init = [0x1070 + (n << 12), mid(c.sup, "<init>") as u16, n << 4, 0x000e];
+        for (regs, ins, body) in [(1u16, 0u16, &clinit[..]), (n + 1, n + 1, &init[..])] {
             align(&mut d);
             code.push(d.len() as u32);
-            for h in [1, ins, 1, 0] {
+            for h in [regs, ins, regs, 0] {
                 d.extend(u16::to_le_bytes(h));
             }
             d.extend(0u32.to_le_bytes());
@@ -118,10 +165,11 @@ pub fn build() -> Vec<u8> {
         }
     }
     align(&mut d);
-    map.push((0x1001, protos.iter().filter(|p| !p.is_empty()).count(), d.len()));
+    map.push((0x1001, protos.iter().filter(|p| p.len() > 1).count() + CLASSES.iter().filter(|c| !c.faces.is_empty()).count(), d.len()));
     for (i, p) in protos.iter().enumerate() {
-        put(&mut d, p_at + i * 12, sid(shorty(p)));
-        put(&mut d, p_at + i * 12 + 4, tid("V"));
+        put(&mut d, p_at + i * 12, sid(&shorty(p[0], &p[1..])));
+        put(&mut d, p_at + i * 12 + 4, tid(p[0]));
+        let p = &p[1..];
         if !p.is_empty() {
             align(&mut d);
             let at = d.len() as u32;
@@ -130,6 +178,21 @@ pub fn build() -> Vec<u8> {
             d.extend(p.iter().flat_map(|t| (tid(t) as u16).to_le_bytes()));
         }
     }
+    let faces: Vec<u32> = CLASSES
+        .iter()
+        .map(|c| {
+            if c.faces.is_empty() {
+                return 0;
+            }
+            align(&mut d);
+            let at = d.len() as u32;
+            let mut v: Vec<u16> = c.faces.iter().map(|t| tid(t) as u16).collect();
+            v.sort();
+            d.extend((v.len() as u32).to_le_bytes());
+            d.extend(v.iter().flat_map(|t| t.to_le_bytes()));
+            at
+        })
+        .collect();
     map.push((0x2002, strings.len(), d.len()));
     for (i, s) in strings.iter().enumerate() {
         let at = d.len() as u32;
@@ -148,7 +211,7 @@ pub fn build() -> Vec<u8> {
     map.push((0x2000, CLASSES.len(), d.len()));
     for (i, c) in CLASSES.iter().enumerate() {
         let at = d.len() as u32;
-        for (k, v) in [tid(c.name), 1, tid(c.sup), 0, u32::MAX, 0, at, 0].into_iter().enumerate() {
+        for (k, v) in [tid(c.name), 1, tid(c.sup), faces[i], u32::MAX, 0, at, 0].into_iter().enumerate() {
             put(&mut d, c_at + i * 32 + k * 4, v);
         }
         d.extend([0, 0, 2, c.methods.len() as u8]);
@@ -156,7 +219,7 @@ pub fn build() -> Vec<u8> {
         for v in [a, 0x10008, code[i * 2], b - a, 0x10001, code[i * 2 + 1]] {
             uleb(&mut d, v);
         }
-        let mut v: Vec<(u32, u32)> = c.methods.iter().map(|m| (mid(c.name, m.0), m.2)).collect();
+        let mut v: Vec<(u32, u32)> = c.methods.iter().map(|m| (mid(c.name, m.0), m.3)).collect();
         v.sort();
         let mut last = 0;
         for (m, acc) in v {

@@ -16,12 +16,22 @@
 
 Windows Phone'un karolarını çok seviyordum ama Android'den de vazgeçemiyordum, ikisini birleştirdim. WinKaroid, Rust ile yazılmış bir
 ana ekran: dönen ve olan biteni gösteren karolar, bir kaydırma uzakta uygulama listesi ve tek karoya kadar değiştirilebilen
-bir görünüm. Uygulamanın tamamı yaklaşık 4 MB. Reklam yok, hesap yok, kilitli özellik yok.
+bir görünüm. Uygulamanın tamamı yaklaşık 6,5 MB. Reklam yok, hesap yok, kilitli özellik yok.
 
 <p align="center"><img src="docs/demo.webp" alt="Dönen karolar, değişen temalar, uygulama listesi ve sol sayfa" width="300"></p>
 
 <img src="docs/tiles.jpg" alt="Farklı temalarda dört ana ekran" width="100%">
 <img src="docs/customise.jpg" alt="Karo düzenleme, galeri ve renk düzenleri" width="100%">
+
+## Mağaza
+<img src="docs/store.jpg" alt="Mağaza, uygulama sayfası, Silgi tarayıcısı ve Katla oyunu" width="100%">
+
+Lumia günlerindeki mağaza geri döndü; içinde Rust ile yazılmış küçük uygulamalar var. Bunlar **APK değildir**: her biri imzalı, birkaç
+on KB'lık bir WebAssembly paketidir ve WinKaroid'in içinde çalışır. Dosyalarını, kişilerini ve bildirimlerini göremez; internete ancak
+mağaza sayfasında yazıyorsa çıkar.
+
+- **Silgi**: gizlilik tarayıcısı. Bilinen reklam ve izleme adreslerini engeller, yalnız şifreli sayfaları açar, kırmızı düğme geçmişi, çerezleri ve önbelleği siler. Aynı anda tek sayfa açar, sekme yoktur. Sayfaları Android'in WebView'i çizer, gerisi Rust'tır.
+- **Katla**: internetsiz çalışan karo birleştirme oyunu.
 
 ## Pil
 WinKaroid yalnız bir şey hareket ederken çizer. **Tasarruf modunda** karolar durur, efektler ve arka plan yenilemeleri kapanır, saatlerde
@@ -75,6 +85,8 @@ WinKaroid'in kendi sunucusu yoktur. Bağlandığı yerler:
 
 - Hava ve şehir arama: `api.open-meteo.com`, `geocoding-api.open-meteo.com`; yanıt vermezse `api.met.no`. Yalnız seçilen şehrin koordinatı gider.
 - Güncelleme: `api.github.com` (yaklaşık 12 saatte bir) ve yalnız sen istersen `github.com` indirmesi; hakkında sayfası açılınca bağış adresi için `raw.githubusercontent.com`
+- Mağaza: liste ve paketler bu depodan, `raw.githubusercontent.com` üzerinden; yalnız mağazayı açınca ya da uygulama yükleyince
+- Silgi: açtığın sayfalar ve seçtiğin arama motoru (değiştirmezsen DuckDuckGo). Android'in WebView'i adresleri Google Güvenli Tarama ile denetleyebilir
 - Kurlar: `api.frankfurter.dev`
 - Haberler: sol sayfa açılınca ya da manşet kutusu eklenmişse, ayarlarda açık olan kaynakların RSS adresleri ve haber resimleri
 - Depremler: `servisnet.afad.gov.tr` (sol sayfadaki kart ya da deprem kutusu açıksa)
@@ -107,6 +119,7 @@ Projeyi çatallıyorsanız `crates/core/src/update.rs` içindeki `REPO` satırı
 - `crates/gl` OpenGL ES 3 çizici
 - `crates/android` etkinlik, JNI ile sistem servisleri
 - `crates/pack` manifest, dex, imza ve apk üretimi
+- `crates/kit` mağaza uygulaması yazma kiti · `apps` uygulamalar · `store` imzalı paketleri ve listesi (`cargo run --release -p karo-pack -- magaza`)
 - `crates/preview` telefonsuz ekran görüntüsü ve dayanıklılık testi (Linux + Mesa)
 - `stubs` bağlama için boş kütüphaneler (`build.sh` ile yeniden üretilir)
 

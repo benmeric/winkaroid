@@ -1,0 +1,400 @@
+//! WinKaroid içinde çalışan uygulamalar için kit. Uygulama Rust ile yazılır, WASM'a derlenir ve
+//! WinKaroid'in kapalı kutusunda çalışır: dosyalara, bildirimlere ya da ağa kendiliğinden erişemez.
+//! Ölçüler dp'dir; yazının `y` değeri taban çizgisidir.
+pub type Color = u32;
+/// 0xRRGGBB, saydamlık 0..1
+pub const fn rgb(hex: u32) -> Color {
+    hex << 8 | 0xff
+}
+pub fn fade(c: Color, a: f32) -> Color {
+    c & !0xff | ((c & 0xff) as f32 * a.clamp(0.0, 1.0)) as u32
+}
+pub fn mix(a: Color, b: Color, t: f32) -> Color {
+    let f = |s: u32| {
+        let (x, y) = ((a >> s & 0xff) as f32, (b >> s & 0xff) as f32);
+        ((x + (y - x) * t.clamp(0.0, 1.0)) as u32) << s
+    };
+    f(24) | f(16) | f(8) | f(0)
+}
+pub const WHITE: Color = 0xffff_ffff;
+pub const BLACK: Color = 0x0000_00ff;
+
+mod sys {
+    #[link(wasm_import_module = "wk")]
+    extern "C" {
+        pub fn fill(x: f32, y: f32, w: f32, h: f32, c: u32);
+        pub fn tile(x: f32, y: f32, w: f32, h: f32, cut: f32, c: u32);
+        pub fn disc(x: f32, y: f32, r: f32, c: u32);
+        pub fn ring(x: f32, y: f32, r: f32, t: f32, c: u32);
+        pub fn line(x: f32, y: f32, x1: f32, y1: f32, t: f32, c: u32);
+        pub fn text(p: *const u8, n: usize, x: f32, y: f32, z: f32, bold: u32, c: u32, max: f32) -> f32;
+        pub fn measure(p: *const u8, n: usize, z: f32, bold: u32) -> f32;
+        pub fn para(p: *const u8, n: usize, x: f32, y: f32, z: f32, bold: u32, c: u32, max: f32, lines: u32) -> u32;
+        pub fn icon(name: *const u8, n: usize, x: f32, y: f32, z: f32, c: u32);
+        pub fn clip(x: f32, y: f32, w: f32, h: f32);
+        pub fn unclip();
+        pub fn num(k: u32) -> f64;
+        pub fn wake(s: f32);
+        pub fn haptic();
+        pub fn close();
+        pub fn get(k: *const u8, kn: usize, p: *mut u8, cap: usize) -> i32;
+        pub fn set(k: *const u8, kn: usize, p: *const u8, n: usize);
+        pub fn ask(id: u32, kind: u32, t: *const u8, tn: usize, h: *const u8, hn: usize);
+        pub fn open(p: *const u8, n: usize);
+        pub fn toast(p: *const u8, n: usize);
+        pub fn web(cmd: u32, p: *const u8, n: usize, x: f32, y: f32, w: f32, h: f32);
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+impl Rect {
+    pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Rect {
+        Rect { x, y, w, h }
+    }
+    pub fn has(&self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+    pub fn cx(&self) -> f32 {
+        self.x + self.w / 2.0
+    }
+    pub fn cy(&self) -> f32 {
+        self.y + self.h / 2.0
+    }
+}
+
+pub fn lang(tr: &'static str, en: &'static str) -> &'static str {
+    if unsafe { sys::num(7) } > 0.0 { en } else { tr }
+}
+/// Saniye; yalnız ilerler
+pub fn now() -> f64 {
+    unsafe { sys::num(4) }
+}
+pub fn random() -> u32 {
+    unsafe { sys::num(10) as u32 }
+}
+pub fn haptic() {
+    unsafe { sys::haptic() }
+}
+/// Uygulamayı kapatır.
+pub fn close() {
+    unsafe { sys::close() }
+}
+/// `s` saniye sonra yeniden çizilsin; 0: kesintisiz canlandırma
+pub fn wake(s: f32) {
+    unsafe { sys::wake(s) }
+}
+/// Uygulamanın kendi küçük deposu (toplam 256 KB); telefonda kalır.
+pub fn load(key: &str) -> Option<String> {
+    let mut v = vec![0u8; 4096];
+    loop {
+        let n = unsafe { sys::get(key.as_ptr(), key.len(), v.as_mut_ptr(), v.len()) };
+        let n = usize::try_from(n).ok()?;
+        if n <= v.len() {
+            v.truncate(n);
+            return String::from_utf8(v).ok();
+        }
+        v = vec![0; n];
+    }
+}
+pub fn store(key: &str, v: &str) {
+    unsafe { sys::set(key.as_ptr(), key.len(), v.as_ptr(), v.len()) }
+}
+/// Klavyeyi açar; sonuç `App::text` ile gelir. `address`: web adresi klavyesi
+pub fn ask(id: u32, address: bool, text: &str, hint: &str) {
+    unsafe { sys::ask(id, address as u32, text.as_ptr(), text.len(), hint.as_ptr(), hint.len()) }
+}
+/// Adresi telefondaki başka bir uygulamada açar.
+pub fn open(url: &str) {
+    unsafe { sys::open(url.as_ptr(), url.len()) }
+}
+pub fn toast(s: &str) {
+    unsafe { sys::toast(s.as_ptr(), s.len()) }
+}
+
+/// Web sayfası alanı; yalnız bildiriminde "web" izni olan uygulamalarda çalışır.
+pub mod web {
+    use super::sys;
+    fn cmd(k: u32, s: &str) {
+        unsafe { sys::web(k, s.as_ptr(), s.len(), 0.0, 0.0, 0.0, 0.0) }
+    }
+    pub fn load(url: &str) {
+        cmd(0, url)
+    }
+    pub fn place(r: super::Rect) {
+        unsafe { sys::web(1, std::ptr::null(), 0, r.x, r.y, r.w, r.h) }
+    }
+    pub fn hide() {
+        cmd(2, "")
+    }
+    pub fn back() {
+        cmd(3, "")
+    }
+    pub fn forward() {
+        cmd(4, "")
+    }
+    pub fn reload() {
+        cmd(5, "")
+    }
+    pub fn stop() {
+        cmd(6, "")
+    }
+    /// Çerezler, geçmiş, önbellek ve sitelerin sakladığı her şey silinir.
+    pub fn erase() {
+        cmd(7, "")
+    }
+    /// Sayfada bul; boş yazı aramayı kapatır, "\n" sonrakine gider
+    pub fn find(s: &str) {
+        cmd(8, s)
+    }
+    /// Seçenekler: her harf bir ayar. j: JavaScript, c: çerez, t: izleyici engelle, d: masaüstü görünümü, 1..5: yazı boyu
+    pub fn options(s: &str) {
+        cmd(9, s)
+    }
+    pub fn download(url: &str) {
+        cmd(10, url)
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Web {
+    Start(String),
+    Done(String),
+    Progress(u32),
+    Title(String),
+    /// Bu oturumda engellenen izleyici sayısı
+    Blocked(u32),
+    /// Geri (1) ve ileri (2) gidilebilir mi
+    Nav(u32),
+    /// Sayfa başka uygulama açmak istiyor
+    Outside(String),
+    Download(String),
+    Failed(String),
+    Found(u32),
+}
+
+/// Bir karelik çizim ve dokunma alanları
+pub struct Ui {
+    pub w: f32,
+    pub h: f32,
+    /// Durum çubuğunun altı ve alt tuşların üstü
+    pub top: f32,
+    pub bottom: f32,
+    pub accent: Color,
+    pub dark: bool,
+    pub fg: Color,
+    pub bg: Color,
+    pub dim: Color,
+    /// Kaymış içerik için: dokunma alanlarına da uygulanır
+    hits: Vec<(Rect, u32)>,
+    down: Option<u32>,
+}
+impl Ui {
+    pub fn fill(&mut self, r: Rect, c: Color) {
+        unsafe { sys::fill(r.x, r.y, r.w, r.h, c) }
+    }
+    /// Köşesi temaya uygun kutu
+    pub fn tile(&mut self, r: Rect, cut: f32, c: Color) {
+        unsafe { sys::tile(r.x, r.y, r.w, r.h, cut, c) }
+    }
+    pub fn frame(&mut self, r: Rect, t: f32, c: Color) {
+        self.fill(Rect::new(r.x, r.y, r.w, t), c);
+        self.fill(Rect::new(r.x, r.y + r.h - t, r.w, t), c);
+        self.fill(Rect::new(r.x, r.y + t, t, r.h - 2.0 * t), c);
+        self.fill(Rect::new(r.x + r.w - t, r.y + t, t, r.h - 2.0 * t), c);
+    }
+    pub fn disc(&mut self, x: f32, y: f32, r: f32, c: Color) {
+        unsafe { sys::disc(x, y, r, c) }
+    }
+    pub fn ring(&mut self, x: f32, y: f32, r: f32, t: f32, c: Color) {
+        unsafe { sys::ring(x, y, r, t, c) }
+    }
+    pub fn line(&mut self, a: (f32, f32), b: (f32, f32), t: f32, c: Color) {
+        unsafe { sys::line(a.0, a.1, b.0, b.1, t, c) }
+    }
+    pub fn text(&mut self, s: &str, x: f32, y: f32, z: f32, bold: bool, c: Color, max: f32) -> f32 {
+        unsafe { sys::text(s.as_ptr(), s.len(), x, y, z, bold as u32, c, max) }
+    }
+    pub fn measure(&mut self, s: &str, z: f32, bold: bool) -> f32 {
+        unsafe { sys::measure(s.as_ptr(), s.len(), z, bold as u32) }
+    }
+    pub fn center(&mut self, s: &str, x: f32, y: f32, z: f32, bold: bool, c: Color, max: f32) {
+        let w = self.measure(s, z, bold).min(max);
+        self.text(s, x - w / 2.0, y, z, bold, c, max);
+    }
+    /// Satırlara böler; kullanılan satır sayısını döndürür.
+    pub fn para(&mut self, s: &str, x: f32, y: f32, z: f32, c: Color, max: f32, lines: u32) -> u32 {
+        unsafe { sys::para(s.as_ptr(), s.len(), x, y, z, 0, c, max, lines) }
+    }
+    /// Material Symbols adı, WinKaroid'de bulunanlar (ör. "search")
+    pub fn icon(&mut self, name: &str, x: f32, y: f32, z: f32, c: Color) {
+        unsafe { sys::icon(name.as_ptr(), name.len(), x, y, z, c) }
+    }
+    pub fn clip(&mut self, r: Rect) {
+        unsafe { sys::clip(r.x, r.y, r.w, r.h) }
+    }
+    pub fn unclip(&mut self) {
+        unsafe { sys::unclip() }
+    }
+    /// Dokunma alanı; sonra eklenen üsttedir. Basılıysa `true` döner.
+    pub fn hit(&mut self, r: Rect, id: u32) -> bool {
+        self.hits.push((r, id));
+        self.down == Some(id)
+    }
+    /// Lumia tarzı çerçeveli düğme
+    pub fn button(&mut self, r: Rect, s: &str, id: u32) {
+        let on = self.hit(r, id);
+        let (fg, bg) = (self.fg, self.bg);
+        if on {
+            self.fill(r, fg);
+        } else {
+            self.frame(r, 1.8, fg);
+        }
+        self.center(s, r.cx(), r.cy() + 6.0, 17.0, false, if on { bg } else { fg }, r.w - 10.0);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Touch {
+    Down,
+    Move,
+    Up,
+    Cancel,
+}
+
+pub trait App {
+    fn new() -> Self;
+    fn draw(&mut self, ui: &mut Ui);
+    /// `Ui::hit` ile verilen alana dokunuldu
+    fn tap(&mut self, _id: u32) {}
+    /// Ham dokunuş; `dx, dy` önceki noktadan farktır
+    fn touch(&mut self, _k: Touch, _x: f32, _y: f32, _dx: f32, _dy: f32) {}
+    /// Geri tuşu; `false` dönerse uygulama kapanır
+    fn back(&mut self) -> bool {
+        false
+    }
+    fn text(&mut self, _id: u32, _s: String) {}
+    fn web(&mut self, _e: Web) {}
+}
+
+/// Kit ile WinKaroid arasındaki bağ; `app!` kullanır.
+pub struct Shell<A> {
+    pub app: A,
+    hits: Vec<(Rect, u32)>,
+    down: Option<u32>,
+    at: (f32, f32),
+    from: (f32, f32),
+}
+impl<A: App> Shell<A> {
+    pub fn new() -> Shell<A> {
+        std::panic::set_hook(Box::new(|p| toast(&p.to_string())));
+        Shell { app: A::new(), hits: vec![], down: None, at: (0.0, 0.0), from: (0.0, 0.0) }
+    }
+    pub fn frame(&mut self) {
+        let n = |k| unsafe { sys::num(k) };
+        let dark = n(6) > 0.0;
+        let (fg, bg) = if dark { (WHITE, BLACK) } else { (rgb(0x111111), WHITE) };
+        let mut ui = Ui {
+            w: n(0) as f32, h: n(1) as f32, top: n(2) as f32, bottom: n(3) as f32, accent: n(8) as u32, dark, fg, bg, dim: fade(fg, 0.62),
+            hits: std::mem::take(&mut self.hits), down: self.down,
+        };
+        ui.hits.clear();
+        self.app.draw(&mut ui);
+        self.hits = ui.hits;
+    }
+    pub fn touch(&mut self, k: u32, x: f32, y: f32) {
+        let hit = || self.hits.iter().rev().find(|h| h.0.has(x, y)).map(|h| h.1);
+        let k = [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][k.min(3) as usize];
+        let (dx, dy) = if k == Touch::Down { (0.0, 0.0) } else { (x - self.at.0, y - self.at.1) };
+        self.at = (x, y);
+        let mut tap = None;
+        match k {
+            Touch::Down => (self.down, self.from) = (hit(), (x, y)),
+            Touch::Move if (x - self.from.0).hypot(y - self.from.1) > 10.0 => self.down = None,
+            Touch::Move => {}
+            Touch::Up => tap = self.down.take().filter(|d| hit() == Some(*d)),
+            Touch::Cancel => self.down = None,
+        }
+        self.app.touch(k, x, y, dx, dy);
+        if let Some(t) = tap {
+            self.app.tap(t);
+        }
+    }
+    pub fn web(&mut self, k: u32, n: u32, s: String) {
+        self.app.web(match k {
+            0 => Web::Start(s),
+            1 => Web::Done(s),
+            2 => Web::Progress(n),
+            3 => Web::Title(s),
+            4 => Web::Blocked(n),
+            5 => Web::Nav(n),
+            6 => Web::Outside(s),
+            7 => Web::Download(s),
+            8 => Web::Failed(s),
+            _ => Web::Found(n),
+        });
+    }
+}
+impl<A: App> Default for Shell<A> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// WinKaroid yazıyı `wk_alloc` ile ayrılan yere koyar; buradan geri alınır.
+///
+/// # Safety
+/// `p`, `wk_alloc(n)` sonucudur ve yalnız bir kez verilir.
+pub unsafe fn take(p: *mut u8, n: usize) -> String {
+    String::from_utf8_lossy(&Vec::from_raw_parts(p, n, n.max(1))).into_owned()
+}
+pub fn alloc(n: usize) -> *mut u8 {
+    let mut v = std::mem::ManuallyDrop::new(Vec::<u8>::with_capacity(n.max(1)));
+    // `take` kapasiteyi n sayar.
+    v.shrink_to(n.max(1));
+    v.as_mut_ptr()
+}
+
+/// Uygulamayı WinKaroid'e açar: `karo_kit::app!(Uygulamam);`
+#[macro_export]
+macro_rules! app {
+    ($t:ty) => {
+        thread_local! {
+            static SHELL: std::cell::RefCell<$crate::Shell<$t>> = std::cell::RefCell::new($crate::Shell::new());
+        }
+        #[no_mangle]
+        pub extern "C" fn wk_alloc(n: usize) -> *mut u8 {
+            $crate::alloc(n)
+        }
+        #[no_mangle]
+        pub extern "C" fn wk_frame() {
+            SHELL.with_borrow_mut(|s| s.frame())
+        }
+        #[no_mangle]
+        pub extern "C" fn wk_touch(k: u32, x: f32, y: f32) {
+            SHELL.with_borrow_mut(|s| s.touch(k, x, y))
+        }
+        #[no_mangle]
+        pub extern "C" fn wk_back() -> u32 {
+            SHELL.with_borrow_mut(|s| $crate::App::back(&mut s.app) as u32)
+        }
+        /// # Safety
+        /// WinKaroid çağırır
+        #[no_mangle]
+        pub unsafe extern "C" fn wk_text(id: u32, p: *mut u8, n: usize) {
+            let t = $crate::take(p, n);
+            SHELL.with_borrow_mut(|s| $crate::App::text(&mut s.app, id, t))
+        }
+        /// # Safety
+        /// WinKaroid çağırır
+        #[no_mangle]
+        pub unsafe extern "C" fn wk_web(k: u32, v: u32, p: *mut u8, n: usize) {
+            let t = $crate::take(p, n);
+            SHELL.with_borrow_mut(|s| s.web(k, v, t))
+        }
+    };
+}

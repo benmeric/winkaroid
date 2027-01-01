@@ -77,7 +77,7 @@ pub fn of(a: &App, id: &str, mode: usize, acc: Color) -> Ground {
     let theme = Ground { c: [acc; 4], icon: Some(ink(acc)) };
     let glyph = a.glyph(id).is_some();
     let icon = a.icons.get(id).filter(|_| !glyph);
-    let tone = icon.map(|i| i.tone).or(brand(a.kind(id))).unwrap_or(acc);
+    let tone = icon.map(|i| i.tone).or(brand(a.kind(id))).or(a.mini_card(id).map(|c| c.color)).unwrap_or(acc);
     let own = match icon {
         Some(i) => match (i.grad, i.color) {
             (Some(g), _) => Ground { c: g, icon: None },

@@ -16,13 +16,13 @@
 
 I loved the tiles of Windows Phone but could not give up Android, so I put the two together. WinKaroid is a complete
 home screen written in Rust: tiles that turn and show what is going on, an app list a swipe away, and a look you can
-change down to a single tile. The whole app is about 4 MB. No ads, no account, nothing locked.
+change down to a single tile. The whole app is about 6.5 MB. No ads, no account, nothing locked.
 
 <p align="center"><img src="docs/demo.webp" alt="Tiles turning, themes changing, the app list and the left page" width="300"></p>
 
 | | |
 |---|---|
-| **Size** | about 4 MB |
+| **Size** | about 6.5 MB |
 | **Runs on** | Android 8.0 and later, 64 and 32 bit ARM |
 | **Speaks** | English and Turkish |
 | **Price** | free, every feature included |
@@ -49,6 +49,19 @@ lists and dozens more are built in, and widgets from your other apps fit in the 
 
 Start from a ready-made theme or mix your own: colour schemes, backgrounds, effects, corner shapes, icon styles, bars and
 gestures. Keep three looks of your own, and copy your whole setup as text to back it up.
+
+## A store of its own
+
+<img src="docs/store.jpg" alt="The store, an app page, the Silgi browser and the Katla game" width="100%">
+
+The store from the Lumia days is back, with small apps written in Rust. They are **not APKs**: each one is a signed
+WebAssembly package of a few dozen KB that runs inside WinKaroid. An app can draw, take touches and keep its own notes.
+It cannot see your files, contacts or notifications, and it reaches the web only if its page in the store says so.
+
+- **Silgi** is a private browser. It blocks known ad and tracking addresses, opens only encrypted pages, and one red
+  button wipes history, cookies and cache. It shows one page at a time; there are no tabs. Android's own WebView draws
+  the pages, and the rest is Rust.
+- **Katla** is a tile merging game that works offline.
 
 ## Easy on the battery
 
@@ -104,6 +117,8 @@ Data comes straight from these public sources, and only for the features you use
 - Earthquakes: `servisnet.afad.gov.tr` · Facts: Wikipedia
 - Free games and deals: `store-site-backend-static.ak.epicgames.com`, `store.steampowered.com`
 - Subscriber counter: the public `www.youtube.com` page of the channel you type
+- Store: the app list and packages come from this repository through `raw.githubusercontent.com`, when you open the store or install an app
+- Silgi: the pages you open, and the search engine you pick (DuckDuckGo unless you change it). Android's WebView may check addresses with Google Safe Browsing. Your provider and the sites still see your visit.
 - Updates: `api.github.com` about every 12 hours, and a download from `github.com` only when you ask for it. The about page also reads the donation link from `raw.githubusercontent.com`.
 - AI: only if you enter **your own** API key and ask something. The key is kept in WinKaroid's private folder on the phone and is sent only to the service you chose. This repository and the APK contain no API keys.
 
@@ -127,11 +142,17 @@ crates/core      layout, touch, animation and drawing; no platform code
 crates/gl        OpenGL ES 3 renderer
 crates/android   the activity and system services, through JNI
 crates/pack      writes the manifest, dex, signature and APK
+crates/kit       what a store app is written with
+apps             the store apps
+store            their signed packages and the list the phone reads
 crates/preview   screenshots and stress tests without a phone (Linux + Mesa)
 stubs            empty libraries used only for linking
 ```
 
 The code comments are in Turkish.
+
+To build the store packages: `rustup target add wasm32-unknown-unknown`, then `cargo run --release -p karo-pack -- magaza`.
+This signs them with your own key and puts its public half into WinKaroid, so build the APK again afterwards.
 
 ## Issues and ideas
 

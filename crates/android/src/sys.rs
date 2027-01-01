@@ -52,7 +52,7 @@ fn ui(e: Event) {
     store::render(Msg::Ui(e));
 }
 
-fn service(e: &Env, name: &str) -> Option<Obj> {
+pub fn service(e: &Env, name: &str) -> Option<Obj> {
     e.obj(CTX, context(), "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[l(e.str(name))])
 }
 
@@ -80,6 +80,10 @@ pub fn window(e: &Env, act: Obj) {
 pub fn bars(e: &Env, act: Obj) {
     let Some(w) = e.obj("android/app/Activity", act, "getWindow", "()Landroid/view/Window;", &[]) else { return };
     let Some(d) = e.obj("android/view/Window", w, "getDecorView", "()Landroid/view/View;", &[]) else { return };
+    e.call("android/view/View", d, "setSystemUiVisibility", "(I)V", &[i(bar_flags())]);
+}
+
+pub fn bar_flags() -> i32 {
     let b = BARS.load(Ordering::Relaxed);
     let mut f = 0x700;
     if b & 1 == 0 {
@@ -91,7 +95,7 @@ pub fn bars(e: &Env, act: Obj) {
     if b & 4 != 0 {
         f |= 0x1002;
     }
-    e.call("android/view/View", d, "setSystemUiVisibility", "(I)V", &[i(f)]);
+    f
 }
 
 pub fn set_bars(dark: bool, status: bool, nav: bool) {
@@ -1506,7 +1510,7 @@ fn icon(e: &Env, id: &str, info: Obj) -> Option<IconImage> {
     Some(IconImage { id: id.into(), rgba, mono: false, full: true, color: None, grad: None, tone })
 }
 
-fn parse(e: &Env, uri: &str) -> Option<Obj> {
+pub fn parse(e: &Env, uri: &str) -> Option<Obj> {
     e.call_static("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;", &[l(e.str(uri))])
 }
 

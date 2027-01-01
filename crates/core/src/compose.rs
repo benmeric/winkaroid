@@ -336,6 +336,7 @@ fn card(a: &App, cv: &mut Canvas, t: &Theme, what: &Ask, txt: &str) {
         Ask::Source => (l("Haber kaynağı", "News source"), "site.com/rss"),
         Ask::AiKey => (l("API anahtarı", "API key"), l("Anahtarı yapıştır", "Paste the key")),
         Ask::AiModel => (l("Model adı", "Model name"), l("Boş bırakırsan önerilen kullanılır", "Leave empty for the suggested one")),
+        Ask::Mini(_, _, hint) => (if hint.is_empty() { l("Yaz", "Type") } else { hint.as_str() }, ""),
         Ask::City => (l("Şehrin", "Your city"), l("Şehir adı yaz", "Type a city name")),
         Ask::Group(_) | Ask::Regroup(_) => (l("Grubun adı", "Group name"), l("Örnek: Oyunlar", "Example: Games")),
         Ask::Web | Ask::Find | Ask::Ai(..) => ("", ""),

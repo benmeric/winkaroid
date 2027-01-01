@@ -223,6 +223,8 @@ pub enum Event {
     Paste(String),
     /// Android'de seçili varsayılan uygulamalar: (rol sırası, paket)
     Defaults(Vec<(usize, String)>),
+    /// Mağaza uygulamasının web sayfasından haber
+    Web(crate::mini::WebNews),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -231,6 +233,7 @@ pub enum Action {
     Info(String),
     Uninstall(String),
     Save(&'static str, String),
+    Web(crate::mini::WebCmd),
     Http(Req),
     NewsImage { slot: u8, url: String },
     NetTest,
@@ -326,6 +329,22 @@ pub enum Page {
     Gallery,
     Tile(u32),
     Choose,
+    /// Mağaza, bir uygulamanın ayrıntısı ve çalışan uygulama
+    Store,
+    Goods,
+    Run,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ShopAct {
+    Tab(usize),
+    /// Hangi başlık altındaki kaçıncı uygulama
+    Show(u8, u8),
+    Load,
+    Get,
+    Run,
+    Pin,
+    Remove,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -333,6 +352,7 @@ pub enum Set {
     /// Kendi temam: uygula (boşsa sakla) ya da üstüne yaz
     Mine(usize, bool),
     Backup,
+    Shop(ShopAct),
     Eco,
     Lab,
     /// Hızlı düğme, tüm düğmeler, bildirimi aç (sıra)
@@ -340,7 +360,7 @@ pub enum Set {
     More,
     Notif(usize),
     Unpack,
-    /// 0 depo, 1 sorun bildir, 2 sürümler, 3 bağış, 4 lisans
+    /// 0 depo, 1 sorun bildir, 2 sürümler, 3 bağış, 4 lisans, 5 mağaza uygulamalarının kodu
     Web(u8),
     Update,
     UpdateCheck,
@@ -422,6 +442,8 @@ pub enum Ask {
     Regroup(String),
     AiKey,
     AiModel,
+    /// Mağaza uygulamasının istediği yazı: (kimlik, adres mi, başlık)
+    Mini(u32, bool, String),
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct Input {
@@ -734,6 +756,14 @@ pub struct Block {
 }
 
 pub struct App {
+    /// Mağaza ve o an çalışan uygulaması (çizim `&App` ile yapıldığından hücrede)
+    pub shop: crate::pages::shop::Shop,
+    pub(crate) mini: std::cell::RefCell<Option<crate::mini::Running>>,
+    pub(crate) web_at: Option<[i32; 4]>,
+    pub(crate) web_left: bool,
+    /// Parmak mağaza uygulamasının üstünde
+    pub(crate) mini_down: bool,
+    pub(crate) shop_tile: bool,
     pub w: f32,
     pub h: f32,
     pub s: f32,
@@ -899,6 +929,7 @@ impl App {
         let tiles = read("duzen").and_then(|l| grid::load(&l, &mut uid, cfg.cols()));
         let usage = read("kullanim").unwrap_or_default();
         let mut app = App {
+            shop: Default::default(), mini: Default::default(), web_at: None, web_left: false, mini_down: false, shop_tile: read("magaza-karo").is_some(),
             w: 1080.0, h: 2340.0, s: 2.75, top: 80.0, bottom: 0.0, inset: 0.0, density: 2.75,
             phone: Phone::default(), usage: load_usage(&usage), system_en: false,
             acc: cfg.accent(0), acc_from: cfg.accent(0), acc_to: cfg.accent(0), acc_t: 1.0, drift: 20.0, drift_v: 0.0, taps: vec![], touched: 0.0,
@@ -924,6 +955,7 @@ impl App {
         };
         app.restore(read);
         app.restore_live(read);
+        app.restore_shop(read);
         app.language();
         app.bars();
         app
@@ -1136,7 +1168,7 @@ impl App {
         self.save();
     }
 
-    fn pin(&mut self, id: &str) {
+    pub(crate) fn pin(&mut self, id: &str) {
         self.place(id, Size::Medium);
         self.save();
         self.reveal_end();
@@ -1180,6 +1212,9 @@ impl App {
         let apps: Vec<String> = v.into_iter().map(|x| x.2.id.clone()).collect();
         let cols = self.cfg.cols();
         self.tiles = crate::layouts::build(style as usize, &apps, cols, &mut self.uid);
+        if !std::mem::replace(&mut self.shop_tile, true) {
+            self.actions.push(Action::Save("magaza-karo", "1".into()));
+        }
         self.folder = None;
         self.edit = None;
         self.before = None;
@@ -1308,6 +1343,8 @@ impl App {
 
     pub(crate) fn set_apps(&mut self, mut v: Vec<AppInfo>) {
         v.retain(|a| a.id != KARO_ID);
+        v.retain(|a| a.id != crate::mini::SHOP && !a.id.starts_with(crate::mini::MINI));
+        v.extend(self.own_apps());
         v.push(AppInfo { id: KARO_ID.into(), label: tr::l("WinKaroid ayarları", "WinKaroid settings").into(), system: true, installed: 0, cat: -1 });
         v.sort_by_cached_key(|a| (tr::sort_key(&a.label), a.id.clone()));
         v.dedup_by(|a, b| a.id == b.id);
@@ -1332,6 +1369,14 @@ impl App {
         self.tiles.retain(&mut keep);
         if !self.has_layout {
             self.default_layout(0);
+        } else if !std::mem::replace(&mut self.shop_tile, true) {
+            // 5.0'dan önceki ana sayfalara mağaza bir kez eklenir; silinirse geri gelmez.
+            if !self.pinned(crate::mini::SHOP) {
+                self.place(crate::mini::SHOP, Size::Medium);
+            }
+            self.tidy();
+            self.save();
+            self.actions.push(Action::Save("magaza-karo", "1".into()));
         } else if gone > 0 {
             self.drag = None;
             self.tidy();
@@ -1400,6 +1445,10 @@ impl App {
             }
             Event::Touch { kind, x, y, t } => self.touch(kind, x, y, t),
             Event::Back => self.back(),
+            Event::Web(w) => {
+                self.mini_web(w);
+                self.mini_out();
+            }
             Event::Home => self.home(),
             Event::Pause => {
                 self.touch(Touch::Cancel, 0.0, 0.0, self.now);
@@ -1557,17 +1606,10 @@ impl App {
             self.jump = false;
         } else if self.rename.is_some() {
             self.finish_rename();
+        } else if self.in_mini() && self.mini_back() {
+            self.mini_out();
         } else if !self.stack.is_empty() {
-            self.stack.pop();
-            self.turn = 0.0;
-            self.reset_armed = false;
-            match self.stack.last() {
-                Some(p) => {
-                    self.shown = *p;
-                    self.set.jump(0.0);
-                }
-                None => self.turn = 1.0,
-            }
+            self.leave();
         } else if self.search.is_some() {
             self.close_search();
         } else if self.edit.is_some() {
@@ -1578,6 +1620,20 @@ impl App {
             self.folder = None;
         } else {
             self.start.to(0.0);
+        }
+    }
+
+    /// Üstteki sayfayı kapatır.
+    pub(crate) fn leave(&mut self) {
+        self.stack.pop();
+        self.turn = 0.0;
+        self.reset_armed = false;
+        match self.stack.last() {
+            Some(p) => {
+                self.shown = *p;
+                self.set.jump(0.0);
+            }
+            None => self.turn = 1.0,
         }
     }
 
@@ -1610,6 +1666,12 @@ impl App {
         if id == KARO_ID {
             self.open(Page::Index);
             return;
+        }
+        if id == crate::mini::SHOP {
+            return self.open_shop();
+        }
+        if let Some(x) = id.strip_prefix(crate::mini::MINI) {
+            return self.open_mini(&x.to_string());
         }
         if let (Some(k), true) = (role(id), self.real(id) == id) {
             // Bu iş için henüz uygulama yok: kullanıcı seçsin.
@@ -1649,6 +1711,21 @@ impl App {
             }
             self.live.last_tap = (x, y);
         }
+        if kind != Touch::Down && self.mini_down {
+            self.mini_down = kind == Touch::Move;
+            self.mini_touch(kind, x, y);
+            self.mini_out();
+            return;
+        }
+        // Mağazada yana kaydırınca sıradaki başlığa geçilir.
+        if kind == Touch::Up && self.stack.last() == Some(&Page::Store) && self.input.is_none() {
+            if let Some((dx, dy)) = self.press.as_ref().filter(|p| p.surf == Surf::Settings).map(|p| (x - p.x0, y - p.y0)) {
+                if dx.abs() > 56.0 * self.s && dx.abs() > 2.0 * dy.abs() {
+                    (self.press, self.tilt) = (None, None);
+                    return self.shop_act(ShopAct::Tab((self.shop.tab + if dx < 0.0 { 1 } else { 2 }) % 3));
+                }
+            }
+        }
         match kind {
             Touch::Down => {
                 if matches!(self.trans, Trans::Out { .. } | Trans::Hidden { .. }) {
@@ -1656,6 +1733,13 @@ impl App {
                 }
                 let found = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).copied();
                 let hit = found.map(|f| f.1);
+                if self.in_mini() && self.input.is_none() && self.settings_a > 0.9 && !matches!(hit, Some(Hit::NavBack | Hit::NavHome | Hit::NavSearch)) {
+                    (self.press, self.tilt) = (None, None);
+                    self.mini_down = true;
+                    self.mini_touch(kind, x, y);
+                    self.mini_out();
+                    return;
+                }
                 let surf = match hit {
                     Some(Hit::Set(Set::Slide(k))) => Surf::Slider(found.unwrap().0, k),
                     Some(
@@ -2113,6 +2197,15 @@ impl App {
                         self.hidden.insert(id);
                         self.save_apps();
                         self.rebuild();
+                    }
+                    MenuAct::Info | MenuAct::Uninstall if id.starts_with("karo:") => {
+                        match id.strip_prefix(crate::mini::MINI) {
+                            Some(x) => {
+                                self.shop.pick = x.into();
+                                self.open(Page::Goods);
+                            }
+                            None => self.launch(&id, Hit::Page),
+                        }
                     }
                     MenuAct::Info => self.actions.push(Action::Info(id)),
                     MenuAct::Uninstall => self.actions.push(Action::Uninstall(id)),
@@ -2608,6 +2701,7 @@ impl App {
         self.set.max = (cv.extent - self.h).max(0.0);
         self.feed.max = (cv.extent2 - self.h).max(0.0);
         self.hits.clone_from(&cv.hits);
+        let moving = self.mini_out() || moving;
         self.clock = clock;
         if let Some(c) = own {
             self.cfg = c;
@@ -2686,7 +2780,9 @@ impl App {
         let awake = flowing && !low && now - self.touched < hold && (self.stack.is_empty() || gallery) && !self.paused;
         let had = self.drift_v;
         approach(&mut self.drift_v, awake as u8 as f32, dt, 1.6);
-        if self.drift_v < 0.01 && !awake {
+        // Üstünü bir sayfa tümüyle kapattıysa arka planın yavaşlaması görünmez, hemen durur.
+        let covered = self.settings_a > 0.999 && !gallery;
+        if (self.drift_v < 0.01 || covered) && !awake {
             self.drift_v = 0.0;
         }
         self.drift += dt * self.drift_v;
@@ -2746,6 +2842,9 @@ impl App {
                 }
             }
         }
+        self.mini_place();
+        a |= self.in_mini() && self.mini.borrow().as_ref().is_some_and(|r| r.wake_at <= now + 0.004);
+        a |= self.shop.busy.is_some() && self.shown == Page::Goods && !self.stack.is_empty();
         self.calm = !a && drifting;
         a || drifting
     }
@@ -2883,6 +2982,9 @@ impl App {
             if self.photos.len() > 1 && self.cfg.photos && !low {
                 w = w.min(7.0 - self.now % 7.0);
             }
+        }
+        if self.in_mini() {
+            w = w.min(self.mini.borrow().as_ref().map_or(60.0, |r| r.wake_at - self.now));
         }
         if !low {
             w = w.min(self.next_net());

@@ -156,6 +156,47 @@ impl Env {
         }
     }
 
+    /// WinKaroid'in kendi Java sınıfından nesne. Ana döngüden çağrılınca `FindClass` yalnız sistem
+    /// sınıflarını gördüğünden sınıf, bağlamın kendi yükleyicisinden alınır.
+    pub fn own(&self, ctx: Obj, class: &str, sig: &str, args: &[jvalue]) -> Option<Obj> {
+        let cl = self.obj("android/content/Context", ctx, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?;
+        let c = self.obj("java/lang/ClassLoader", cl, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[l(self.str(class))])?;
+        let s = CString::new(sig).ok()?;
+        unsafe {
+            let m = raw!(self, GetMethodID, c, c"<init>".as_ptr(), s.as_ptr());
+            if self.failed(class) || m.is_null() {
+                return None;
+            }
+            let r = raw!(self, NewObjectA, c, m, args.as_ptr());
+            (!self.failed(class) && !r.is_null()).then_some(r)
+        }
+    }
+    /// Üst sınıfın boolean döndüren yöntemi (`super.ad(...)`)
+    pub fn above(&self, class: &str, o: Obj, name: &str, sig: &str, args: &[jvalue]) -> bool {
+        let (Some(c), Ok(n), Ok(s)) = (self.class(class), CString::new(name), CString::new(sig)) else { return false };
+        unsafe {
+            let m = raw!(self, GetMethodID, c, n.as_ptr(), s.as_ptr());
+            if self.failed(name) || m.is_null() {
+                return false;
+            }
+            let r = raw!(self, CallNonvirtualBooleanMethodA, o, c, m, args.as_ptr());
+            !self.failed(name) && r != 0
+        }
+    }
+    /// Görünümün ekrandaki sol üst köşesi
+    pub fn on_screen(&self, v: Obj) -> Option<[i32; 2]> {
+        unsafe {
+            let a = raw!(self, NewIntArray, 2);
+            if self.failed("NewIntArray") || a.is_null() {
+                return None;
+            }
+            self.call("android/view/View", v, "getLocationOnScreen", "([I)V", &[l(a)])?;
+            let mut r = [0; 2];
+            raw!(self, GetIntArrayRegion, a, 0, 2, r.as_mut_ptr());
+            (!self.failed("GetIntArrayRegion")).then_some(r)
+        }
+    }
+
     pub fn obj(&self, class: &str, o: Obj, name: &str, sig: &str, args: &[jvalue]) -> Option<Obj> {
         let r = unsafe { self.call(class, o, name, sig, args)?.l };
         (!r.is_null()).then_some(r)

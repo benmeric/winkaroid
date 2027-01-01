@@ -310,13 +310,14 @@ impl App {
     /// Cümle başı kendiliğinden büyük harf olsun mu
     pub(crate) fn caps(&self) -> bool {
         match self.input.as_ref().map(|i| &i.what) {
-            Some(w) => !matches!(w, Ask::Web | Ask::Find | Ask::Site | Ask::Source | Ask::Tube(_) | Ask::Link(_) | Ask::AiKey | Ask::AiModel),
+            Some(w) => !matches!(w, Ask::Web | Ask::Find | Ask::Site | Ask::Source | Ask::Tube(_) | Ask::Link(_) | Ask::AiKey | Ask::AiModel | Ask::Mini(_, true, _)),
             None => self.rename.is_some(),
         }
     }
     pub(crate) fn limit(&self) -> usize {
         match self.input.as_ref().map(|i| &i.what) {
             Some(Ask::Note(_)) => 600,
+            Some(Ask::Mini(..)) => 1000,
             Some(Ask::Link(_) | Ask::Source | Ask::AiKey | Ask::Ai(..)) => 300,
             Some(Ask::Web) => 200,
             Some(Ask::Site | Ask::Tube(_)) => 120,
@@ -375,6 +376,10 @@ impl App {
         let Some(i) = self.input.take() else { return };
         let s = i.text.trim().to_string();
         match i.what {
+            Ask::Mini(id, ..) => {
+                self.mini_text(id, &s);
+                self.mini_out();
+            }
             Ask::Note(u) => self.set_data(u, s),
             Ask::Name(u) => {
                 self.with_tile(u, |t| t.name = s);
@@ -583,6 +588,7 @@ impl App {
     pub(crate) fn http(&mut self, tag: u8, body: Result<String, String>) {
         let now = self.clock.epoch_ms;
         match tag {
+            crate::pages::shop::NET_SHOP | crate::pages::shop::NET_PACK => self.got_shop(tag, body),
             NET_WEATHER | NET_WEATHER2 => {
                 let Some((_, lat, lon)) = self.city.clone() else { return };
                 let got = body.and_then(|b| {
@@ -1186,6 +1192,7 @@ impl App {
             Set::NetFree => return self.actions.push(Action::NetFree),
             Set::Update => return self.install_update(),
             Set::UpdateCheck => return self.check_update(true),
+            Set::Shop(x) => return self.shop_act(x),
             Set::Web(k) => {
                 let repo = format!("https://github.com/{}", crate::update::REPO);
                 let u = match k {
@@ -1196,6 +1203,7 @@ impl App {
                         Some(u) => u.clone(),
                         None => return,
                     },
+                    5 => format!("{repo}/tree/HEAD/apps"),
                     _ => format!("{repo}/blob/HEAD/LICENSE"),
                 };
                 return self.web(u);

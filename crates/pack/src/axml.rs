@@ -162,7 +162,11 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
             ("allowBackup", Bool(false)),
             ("hardwareAccelerated", Bool(true)),
         ],
-        if sade { vec![activity] } else { vec![activity, listener] },
+        {
+            // Web motoru Google'a kullanım istatistiği göndermesin.
+            let quiet = el("meta-data", vec![("name", S("android.webkit.WebView.MetricsOptOut")), ("value", Bool(true))], vec![]);
+            if sade { vec![quiet, activity] } else { vec![quiet, activity, listener] }
+        },
     );
     encode(&el(
         "manifest",

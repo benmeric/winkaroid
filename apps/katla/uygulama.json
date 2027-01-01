@@ -1,0 +1,10 @@
+{
+"id":"katla","ver":"1.0.0","api":1,"kind":"game","web":false,"color":"c8541a","by":"WinKaroid",
+"icon":"p 40 8 92 8 92 60 72 60 72 28 40 28;p 8 38 62 38 62 92 8 92;L 21 72 35 58 7;L 35 58 49 72 7",
+"tr":{"name":"Katla","short":"Aynı karoları birleştir, sayıyı katla.",
+"long":"Parmağını bir yöne kaydır; bütün karolar o yana gider, aynı sayılar birleşip ikiye katlanır. Yer kalmayana kadar en büyük sayıya ulaşmaya çalış.\n\nTek hamle geri alınabilir, oyun kaldığı yerden sürer. Reklam ve internet yoktur.",
+"news":"İlk sürüm."},
+"en":{"name":"Katla","short":"Merge equal tiles and double the number.",
+"long":"Swipe in any direction: every tile slides that way and equal numbers merge and double. Reach the biggest number you can before the board fills up.\n\nOne move can be undone and your game continues where you left it. No ads and no internet.",
+"news":"First release."}
+}

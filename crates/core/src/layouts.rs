@@ -22,7 +22,7 @@ pub fn name(k: usize) -> (&'static str, &'static str) {
 
 /// Satırlar yukarıdan aşağı: her bölüm (yükseklik, [(kimlik, sütun, satır, en, boy)])
 type Cell = (&'static str, i32, i32, u8, u8);
-/// "r:" uygulama işi, "w:" widget, "k" WinKaroid ayarları, "*" en sevilen uygulamaların geleceği yer
+/// "r:" uygulama işi, "w:" widget, "k" WinKaroid ayarları, "s" mağaza, "*" en sevilen uygulamaların geleceği yer
 fn plan(k: usize) -> &'static [Cell] {
     match k {
         0 => &[
@@ -33,13 +33,13 @@ fn plan(k: usize) -> &'static [Cell] {
             ("r:galeri", 0, 7, 2, 2), ("r:takvim", 2, 7, 2, 2),
             ("*", 0, 9, 4, 0),
             ("w:muzik", 0, 9, 4, 2),
-            ("r:harita", 0, 11, 1, 1), ("r:dosya", 1, 11, 1, 1), ("r:hesap", 2, 11, 1, 1), ("k", 3, 11, 1, 1),
+            ("r:harita", 0, 11, 1, 1), ("s", 1, 11, 1, 1), ("r:hesap", 2, 11, 1, 1), ("k", 3, 11, 1, 1),
         ],
         1 => &[
             ("w:saat", 0, 0, 4, 2),
             ("r:telefon", 0, 2, 1, 1), ("r:mesaj", 1, 2, 1, 1), ("r:tarayici", 2, 2, 1, 1), ("r:kamera", 3, 2, 1, 1),
             ("*", 0, 3, 4, 0),
-            ("w:ara", 0, 3, 3, 1), ("k", 3, 3, 1, 1),
+            ("w:ara", 0, 3, 2, 1), ("s", 2, 3, 1, 1), ("k", 3, 3, 1, 1),
         ],
         2 => &[
             ("r:telefon", 0, 0, 1, 1), ("r:kisiler", 1, 0, 1, 1), ("r:mesaj", 2, 0, 2, 2),
@@ -48,7 +48,7 @@ fn plan(k: usize) -> &'static [Cell] {
             ("r:galeri", 0, 4, 2, 2), ("r:kamera", 2, 4, 1, 1), ("r:muzik", 3, 4, 1, 1), ("r:harita", 2, 5, 1, 1), ("r:hesap", 3, 5, 1, 1),
             ("*", 0, 6, 4, 0),
             ("w:hava", 0, 6, 4, 2),
-            ("w:pil", 0, 8, 1, 1), ("w:fener", 1, 8, 1, 1), ("r:takvim", 2, 8, 2, 2), ("r:dosya", 0, 9, 1, 1), ("k", 1, 9, 1, 1),
+            ("w:pil", 0, 8, 1, 1), ("w:fener", 1, 8, 1, 1), ("r:takvim", 2, 8, 2, 2), ("s", 0, 9, 1, 1), ("k", 1, 9, 1, 1),
         ],
         3 => &[
             ("w:saat", 0, 0, 4, 2),
@@ -59,7 +59,7 @@ fn plan(k: usize) -> &'static [Cell] {
             ("w:havahafta", 0, 10, 4, 4),
             ("*", 0, 14, 4, 0),
             ("w:bildirimler", 0, 14, 4, 3),
-            ("w:ara", 0, 17, 3, 1), ("k", 3, 17, 1, 1),
+            ("w:ara", 0, 17, 2, 1), ("s", 2, 17, 1, 1), ("k", 3, 17, 1, 1),
         ],
         4 => &[
             ("w:selam", 0, 0, 4, 2),
@@ -75,7 +75,7 @@ fn plan(k: usize) -> &'static [Cell] {
             ("w:fener", 0, 17, 1, 1), ("w:zar", 1, 17, 1, 1), ("w:renk", 2, 17, 1, 1), ("w:para", 3, 17, 1, 1),
             ("w:hizli", 0, 18, 4, 2),
             ("w:xox", 0, 20, 2, 2), ("w:kelime", 2, 20, 2, 2),
-            ("w:ara", 0, 22, 3, 1), ("k", 3, 22, 1, 1),
+            ("w:ara", 0, 22, 2, 1), ("s", 2, 22, 1, 1), ("k", 3, 22, 1, 1),
         ],
         5 => &[
             ("w:yz-ozet", 0, 0, 4, 2),
@@ -85,7 +85,7 @@ fn plan(k: usize) -> &'static [Cell] {
             ("w:yz-fikir", 0, 7, 2, 2), ("w:pil", 2, 7, 1, 1), ("w:fener", 3, 7, 1, 1), ("r:muzik", 2, 8, 1, 1), ("r:posta", 3, 8, 1, 1),
             ("w:hava", 0, 9, 4, 2),
             ("*", 0, 11, 4, 0),
-            ("w:yz-ceviri", 0, 11, 3, 1), ("k", 3, 11, 1, 1),
+            ("w:yz-ceviri", 0, 11, 2, 1), ("s", 2, 11, 1, 1), ("k", 3, 11, 1, 1),
         ],
         6 => &[
             ("w:saat", 0, 0, 4, 2),
@@ -179,6 +179,7 @@ pub fn build(k: usize, apps: &[String], cols: i32, uid: &mut u32) -> Vec<Tile> {
         let id = match id.split_once(':') {
             Some(("r", x)) => format!("{ROLE}{x}"),
             Some((_, x)) => format!("{PREFIX}{x}"),
+            None if id == "s" => crate::mini::SHOP.into(),
             None => KARO_ID.into(),
         };
         put(id, c, r + shift, w, h);

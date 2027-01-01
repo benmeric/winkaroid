@@ -909,6 +909,15 @@ fn count_text(n: u32) -> String {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn app_icon(a: &App, cv: &mut Canvas, id: &str, cx: f32, cy: f32, size: f32, g: &Ground, ink: Color) {
     let id = a.real(id);
+    let own = (id == crate::mini::SHOP, a.mini_card(id));
+    if own.0 || own.1.is_some() {
+        let (c, back) = (g.icon.unwrap_or(ink), g.mean());
+        match own.1 {
+            Some(x) => crate::mini::shape(cv, &x.icon, cx, cy, size * 1.12, c, back),
+            None => crate::mini::bag(cv, cx, cy, size * 1.12, c, back),
+        }
+        return;
+    }
     if let Some(x) = a.glyph(id) {
         cv.icon(x, cx, cy, size * 1.12, g.icon.unwrap_or(ink));
         return;

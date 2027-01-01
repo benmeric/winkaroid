@@ -77,6 +77,7 @@ pub unsafe extern "C" fn ANativeActivity_onCreate(a: *mut Activity, _: P, _: usi
     store::swap_global(&ACTIVITY, &e, Some(act.clazz));
     store::swap_global(&store::EDIT, &e, None);
     crate::host::forget(&e);
+    crate::web::forget(&e);
 
     if PIPE.load(Ordering::SeqCst) < 0 {
         let mut p = [0; 2];
@@ -123,6 +124,7 @@ unsafe fn front(a: *mut Activity) {
     store::swap_global(&ACTIVITY, &e, Some((*a).clazz));
     store::swap_global(&store::EDIT, &e, None);
     crate::host::forget(&e);
+    crate::web::forget(&e);
     let w = lock(&WINDOWS).iter().find(|x| x.0 == a as usize).map(|x| x.1);
     if let Some(w) = w {
         ANativeWindow_acquire(w as P);
@@ -135,6 +137,7 @@ unsafe extern "C" fn on_resume(a: *mut Activity) {
     store::render(Msg::Ui(Event::Resume));
     store::work(Task::Status);
     crate::host::listen(true);
+    crate::web::awake(true);
     metrics(a);
 }
 unsafe extern "C" fn on_pause(a: *mut Activity) {
@@ -149,10 +152,14 @@ unsafe extern "C" fn on_stop(a: *mut Activity) {
     }
     store::render(Msg::Ui(Event::Stop));
     crate::host::listen(false);
+    crate::web::awake(false);
 }
 unsafe extern "C" fn on_destroy(a: *mut Activity) {
     // Yeni etkinlik eskisi yok edilmeden açılmış olabilir; yalnız kendi başvurumuzu bırakırız.
     let e = Env((*a).env);
+    if is_front(a) {
+        crate::web::forget(&e);
+    }
     let mut g = lock(&ACTIVITY);
     if *g != 0 && e.same(*g as Obj, (*a).clazz) {
         e.drop_global(*g as Obj);

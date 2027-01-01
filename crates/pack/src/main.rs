@@ -2,6 +2,7 @@
 //! Kullanım (proje klasöründe): cargo run --release -p karo-pack
 mod axml;
 mod dex;
+mod shop;
 mod sign;
 mod zip;
 
@@ -19,11 +20,17 @@ const RES: [axml::Kind; 2] = [
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().to_path_buf();
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    if std::env::args().nth(1).as_deref() == Some("magaza") {
+        return shop::build(&root, &cargo);
+    }
     let mut libs = vec![];
     for (target, abi) in TARGETS {
+        // Derleyen bilgisayarın klasör adları uygulamaya girmesin.
+        let home = std::env::var("CARGO_HOME").unwrap_or_else(|_| format!("{}/.cargo", std::env::var("HOME").unwrap_or_default()));
+        let hide = format!("target.{target}.rustflags=['--remap-path-prefix={home}=c','--remap-path-prefix={}=w']", root.display());
         let ok = Command::new(&cargo)
             .current_dir(&root)
-            .args(["--config", "android.toml", "build", "--release", "-p", "karo-android", "--target", target])
+            .args(["--config", "android.toml", "--config", &hide, "build", "--release", "-p", "karo-android", "--target", target])
             .status()
             .expect("cargo çalıştırılamadı");
         if !ok.success() {

@@ -17,6 +17,7 @@ pub mod iconproc;
 pub mod icons;
 pub mod kinds;
 pub mod layouts;
+pub mod mini;
 pub mod pages;
 pub mod places;
 pub mod settings;

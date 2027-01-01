@@ -298,6 +298,8 @@ fn life(s: &mut Sim) {
         }
         n
     };
+    // Az şarjda kendiliğinden açılan tasarruf modu kutuları bilerek durdurur; burada kapalı.
+    s.app.cfg.eco_auto = false;
     let first = turns(s, 25);
     assert!(first > 5, "önce: {first}");
     for low in [false, true] {
@@ -812,7 +814,8 @@ fn main() {
         ("com.miui.fm/.Main", "FM radyo"), ("com.miui.securitycenter/.Main", "Güvenlik"),
     ];
     let third = ["Yazışma", "Şarkılık", "Çizim Defteri", "Haber Turu", "İğne İplik", "Ilgaz Hava", "Öğün", "Ufuk Harita", "Bankam", "Zıpla", "123 Say", "Gezi Günlüğü", "Podcast Kulübü", "Кино", "Çok uzun isimli bir uygulama örneği burada"];
-    let en = std::env::args().nth(2).as_deref() == Some("vitrin");
+    let store = std::env::args().nth(2).as_deref() == Some("vitrin-magaza");
+    let en = store || std::env::args().nth(2).as_deref() == Some("vitrin");
     let sys_en = ["Phone", "Contacts", "Messages", "Camera", "Gallery", "Browser", "Settings", "Calendar", "Clock", "Calculator", "Files", "Music", "Notes", "Recorder", "FM radio", "Security"];
     let sys: Vec<(&str, &str)> = sys.iter().zip(sys_en).map(|(x, e)| (x.0, if en { e } else { x.1 })).collect();
     let third = if en {
@@ -840,11 +843,17 @@ fn main() {
     s.shot("01-acilis");
     s.run(1.2);
     s.shot("02-ilk-duzen");
+    if store {
+        return shopshow(&mut s);
+    }
     if en {
         return showcase(&mut s);
     }
     if std::env::args().nth(2).as_deref() == Some("dongu") {
         return life(&mut s);
+    }
+    if std::env::args().nth(2).as_deref() == Some("magaza") {
+        return shop50(&mut s);
     }
     if std::env::args().nth(2).as_deref() == Some("afis") {
         return posters(&mut s);
@@ -1563,4 +1572,232 @@ fn saver44(s: &mut Sim) {
     s.setting(Set::Flag(Flag::Eco));
     s.app.event(Event::Home);
     s.run(1.0);
+}
+
+/// 5.0: mağaza, kurma, çalışan uygulamalar
+fn shop50(s: &mut Sim) {
+    use app::ShopAct as Do;
+    use karo_core::mini::{WebCmd, WebNews, SHOP};
+    let store = concat!(env!("CARGO_MANIFEST_DIR"), "/../../store");
+    let file = |n: &str| std::fs::read_to_string(format!("{store}/{n}")).expect("önce: cargo run --release -p karo-pack -- magaza");
+    assert!(s.app.pinned(SHOP));
+    s.show(SHOP);
+    s.shot("s01-ana-sayfa");
+    let u = s.app.tiles.iter().find(|t| t.app() == Some(SHOP)).unwrap().uid;
+    s.poke(Hit::Tile(u));
+    s.run(0.1);
+    s.shot("s02-bekliyor");
+    assert!(s.log.iter().any(|a| matches!(a, Action::Http(r) if r.tag == 22 && r.url.ends_with("/store/catalog.json"))));
+    s.app.event(Event::Http { tag: 22, body: Err("HTTP 404".into()) });
+    s.run(0.6);
+    s.shot("s03-acilmadi");
+    s.press(Set::Shop(Do::Load));
+    s.app.event(Event::Http { tag: 22, body: Ok(file("catalog.json")) });
+    s.run(0.8);
+    s.shot("s04-magaza");
+    s.swipe((900.0, 1700.0), (300.0, 1710.0), 0.15, true);
+    s.run(0.8);
+    assert_eq!(s.app.shop.tab, 1);
+    s.shot("s05-oyunlar");
+    s.swipe((300.0, 1700.0), (900.0, 1710.0), 0.15, true);
+    s.run(0.8);
+    assert_eq!(s.app.shop.tab, 0);
+    s.press(Set::Shop(Do::Show(0, 0)));
+    s.run(0.8);
+    s.shot("s06-ayrinti");
+    // Değiştirilmiş ya da başka uygulamaya ait paket kurulmaz.
+    let good = file("silgi.wka");
+    for bad in [good.replacen("Silgi", "Silgj", 1), file("katla.wka"), "<html>".into()] {
+        s.press(Set::Shop(Do::Get));
+        s.run(0.2);
+        s.app.event(Event::Http { tag: 23, body: Ok(bad) });
+        s.run(0.2);
+        assert!(s.app.shop.have.is_empty() && !s.app.shop.err.is_empty());
+    }
+    s.shot("s07-imza-tutmadi");
+    s.press(Set::Shop(Do::Get));
+    s.run(0.5);
+    s.shot("s08-yukleniyor");
+    s.app.event(Event::Http { tag: 23, body: Ok(good.clone()) });
+    s.run(0.8);
+    s.shot("s09-yuklendi");
+    assert!(s.app.app("karo:u:silgi").is_some());
+    s.press(Set::Shop(Do::Pin));
+    s.app.shop.pick = "katla".into();
+    s.run(0.1);
+    s.press(Set::Shop(Do::Get));
+    s.app.event(Event::Http { tag: 23, body: Ok(file("katla.wka")) });
+    s.run(2.5);
+    s.press(Set::Shop(Do::Pin));
+    // Oyun
+    s.press(Set::Shop(Do::Run));
+    s.run(1.0);
+    s.shot("s10-katla");
+    for k in 0..60 {
+        let (a, b) = [((300.0, 1300.0), (800.0, 1300.0)), ((500.0, 1000.0), (500.0, 1500.0)), ((800.0, 1300.0), (300.0, 1300.0)), ((500.0, 1000.0), (500.0, 1500.0))][k % 4];
+        s.swipe(a, b, 0.06, true);
+        s.run(0.25);
+    }
+    s.run(0.6);
+    s.shot("s11-katla-oyun");
+    s.app.event(Event::Back);
+    s.run(0.6);
+    assert_eq!(s.app.stack.last(), Some(&Page::Goods));
+    assert!(s.app.shop.data.contains_key("katla"));
+    // Tarayıcı
+    s.app.event(Event::Home);
+    s.run(1.0);
+    s.show("karo:u:silgi");
+    s.shot("s12-karolar");
+    let u = s.app.tiles.iter().find(|t| t.app() == Some("karo:u:silgi")).unwrap().uid;
+    s.poke(Hit::Tile(u));
+    s.run(1.0);
+    s.shot("s13-silgi");
+    assert!(s.app.in_mini());
+    // Başlangıç sayfasındaki arama kutusu
+    for y in (200..2200).step_by(40) {
+        if s.app.input.is_some() {
+            break;
+        }
+        s.tap(400.0, y as f32);
+        s.run(0.1);
+    }
+    s.run(0.6);
+    assert!(s.app.input.is_some(), "adres kutusu açılmalı");
+    s.write("ornek.org");
+    s.shot("s14-silgi-adres");
+    s.log.clear();
+    s.key(app::Key::Enter);
+    s.run(1.0);
+    assert!(s.log.contains(&Action::Web(WebCmd::Load("https://ornek.org".into()))) || s.log.iter().any(|a| matches!(a, Action::Web(WebCmd::Load(u)) if u.starts_with("https://ornek.org"))), "{:?}", s.log);
+    let n = |kind, n, t: &str| Event::Web(WebNews { kind, n, text: t.into() });
+    s.app.event(n(0, 0, "https://ornek.org/"));
+    s.app.event(n(2, 45, ""));
+    s.run(0.4);
+    s.shot("s15-silgi-yukleniyor");
+    for e in [n(3, 0, "Örnek Alan"), n(4, 7, ""), n(5, 1, ""), n(2, 100, ""), n(1, 0, "https://ornek.org/")] {
+        s.app.event(e);
+    }
+    s.run(1.0);
+    s.shot("s16-silgi-sayfa");
+    let place = s.log.iter().rev().find_map(|a| if let Action::Web(WebCmd::Place(p)) = a { Some(*p) } else { None }).flatten().expect("web penceresi");
+    println!("web yeri: {place:?}");
+    assert!(place[1] > 80 && place[2] == W as i32 && place[1] + place[3] <= H as i32);
+    // Ana sayfaya dönünce gizlenir, geri gelince aynı sayfa durur.
+    s.log.clear();
+    s.app.event(Event::Home);
+    s.run(1.0);
+    assert!(s.log.contains(&Action::Web(WebCmd::Place(None))));
+    s.show("karo:u:silgi");
+    s.poke(Hit::Tile(u));
+    s.run(1.0);
+    assert!(s.log.contains(&Action::Web(WebCmd::Place(Some(place)))));
+    // Boşta kare çizilmemeli
+    let (k, _) = live(s, 5.0);
+    println!("tarayıcı boşta: 5 sn'de {k} kare");
+    assert!(k < 12, "{k}");
+    // Sayfada geri, sonra silme
+    s.log.clear();
+    s.app.event(Event::Back);
+    s.run(0.2);
+    assert!(s.log.contains(&Action::Web(WebCmd::Back)), "{:?}", s.log);
+    s.app.event(n(5, 0, ""));
+    s.app.event(Event::Back);
+    s.run(0.35);
+    s.shot("s17-siliniyor");
+    s.run(1.0);
+    assert!(s.log.contains(&Action::Web(WebCmd::Erase)));
+    s.shot("s18-silindi");
+    s.app.event(Event::Back);
+    s.run(1.0);
+    assert!(s.app.stack.is_empty());
+    // Kaldırma: iki kez basılır, karo da gider.
+    s.app.shop.pick = "silgi".into();
+    s.setting(Set::Go(Page::Goods));
+    s.run(0.8);
+    s.press(Set::Shop(Do::Remove));
+    s.run(0.3);
+    assert_eq!(s.app.shop.have.len(), 2);
+    s.press(Set::Shop(Do::Remove));
+    s.run(0.5);
+    assert!(s.app.shop.have.len() == 1 && !s.app.pinned("karo:u:silgi") && s.app.app("karo:u:silgi").is_none());
+    // Yeniden açılışta kurulu olanlar durur; yarım kalan web oturumu silinir.
+    let saved: HashMap<String, String> = HashMap::from([("magaza".into(), "katla silgi yok".into()), ("uyg-katla".into(), file("katla.wka")), ("uyg-silgi".into(), good), ("web".into(), "1".into())]);
+    let b = App::new(&|n| saved.get(n).cloned());
+    assert_eq!(b.shop.have.len(), 2);
+    assert!(b.actions.contains(&Action::Web(WebCmd::Erase)));
+    // İki uygulamaya da rastgele dokunulur: hiçbiri durmamalı, WinKaroid çökmemeli.
+    s.app.shop.pick = "silgi".into();
+    s.setting(Set::Shop(Do::Get));
+    s.app.event(Event::Http { tag: 23, body: Ok(file("silgi.wka")) });
+    let mut q = 12345u32;
+    let mut rnd = |n: u32| {
+        q ^= q << 13;
+        q ^= q >> 17;
+        q ^= q << 5;
+        q % n
+    };
+    for id in ["silgi", "katla"] {
+        for k in 0..400 {
+            if !s.app.in_mini() {
+                s.app.shop.pick = id.into();
+                s.setting(Set::Shop(Do::Run));
+                s.run(0.5);
+                assert!(s.app.in_mini());
+            }
+            let p = (rnd(W as u32) as f32, rnd(H as u32) as f32);
+            match rnd(8) {
+                0 => s.app.event(Event::Back),
+                1 => s.app.event(n(rnd(12), rnd(200), ["", "https://a.b/c?d=e", "x"][rnd(3) as usize])),
+                2 if s.app.input.is_some() => {
+                    s.write("deneme");
+                    s.key(app::Key::Enter);
+                }
+                3 => s.swipe(p, (rnd(W as u32) as f32, rnd(H as u32) as f32), 0.06, true),
+                _ => s.tap(p.0, p.1),
+            }
+            s.run(0.07);
+            assert!(!s.app.mini_dead(), "{id} durdu (adım {k})");
+        }
+        s.shot(&format!("s20-{id}-rastgele"));
+        s.app.event(Event::Home);
+        s.run(1.0);
+    }
+    // İngilizce
+    s.app.event(Event::SystemEnglish(true));
+    s.app.cfg.lang = 2;
+    s.run(0.2);
+}
+
+/// Mağazanın İngilizce tanıtım görüntüleri
+fn shopshow(s: &mut Sim) {
+    use app::ShopAct as Do;
+    let file = |n: &str| std::fs::read_to_string(format!("{}/../../store/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    s.app.event(Event::SystemEnglish(true));
+    s.app.open(Page::Store);
+    s.app.event(Event::Http { tag: 22, body: Ok(file("catalog.json")) });
+    s.run(1.0);
+    s.shot("m1-store");
+    for id in ["katla", "silgi"] {
+        s.app.shop.pick = id.into();
+        s.setting(Set::Shop(Do::Get));
+        s.app.event(Event::Http { tag: 23, body: Ok(file(&format!("{id}.wka"))) });
+    }
+    s.app.open(Page::Goods);
+    s.run(3.0);
+    s.shot("m2-goods");
+    s.setting(Set::Shop(Do::Run));
+    s.run(1.0);
+    s.shot("m3-silgi");
+    s.app.event(Event::Home);
+    s.run(1.0);
+    s.app.shop.pick = "katla".into();
+    s.setting(Set::Shop(Do::Run));
+    s.run(1.0);
+    for k in 0..110 {
+        let (a, b) = [((300.0, 1300.0), (800.0, 1300.0)), ((500.0, 1000.0), (500.0, 1500.0)), ((800.0, 1300.0), (300.0, 1300.0)), ((500.0, 1000.0), (500.0, 1500.0))][k % 4];
+        s.swipe(a, b, 0.06, true);
+        s.run(0.25);
+    }
+    s.shot("m4-katla");
 }
