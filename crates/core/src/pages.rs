@@ -210,6 +210,8 @@ pub(crate) fn title(a: &App, p: Page) -> String {
     match p {
         Page::Index => l("ayarlar", "settings"),
         Page::About => l("hakkında", "about"),
+        Page::Power => l("pil ve performans", "battery and speed"),
+        Page::Center => l("hızlı düğmeler", "quick actions"),
         Page::Look => l("tema ve renk", "theme and colour"),
         Page::Icons => l("zemin ve simge", "backgrounds and icons"),
         Page::Faces => l("canlı kutucuklar", "live tiles"),
@@ -253,12 +255,15 @@ pub(crate) fn page_icon(p: Page) -> char {
         Page::Net => ic::WIFI,
         Page::System => ic::SECURITY,
         Page::About => ic::INFO,
+        Page::Power => ic::ENERGY_SAVINGS_LEAF,
+        Page::Center => ic::TOUCH_APP,
         _ => ic::SETTINGS,
     }
 }
 
 /// Ayarlarda arama: (sayfa, Türkçe, İngilizce)
-const FIND: [(Page, &str, &str); 93] = [
+const FIND: [(Page, &str, &str); 96] = [
+    (Page::Power, "Tasarruf modu, pil, şarj azalınca", "Battery saver, low battery"), (Page::Power, "RAM, işlemci ve pil ölçümü, hız testi", "RAM, CPU and battery test, speed"), (Page::Moves, "Hızlı düğmeler, eylem merkezi", "Quick actions, action center"),
     (Page::Look, "Renk düzeni, çok renkli kutular", "Colour scheme, multicolour tiles"), (Page::Look, "Benim temalarım, tema sakla", "My themes, save theme"), (Page::Look, "Renk geçişi", "Colour blend"), (Page::Back, "Fotoğrafı karart", "Dim photo"), (Page::Bars, "Orta tuş, sağ tuş, alt çubuk rengi", "Middle key, right key, bottom bar colour"), (Page::Bars, "Saatin yeri, tarih", "Clock position, date"), (Page::Layouts, "Yedek al, geri yükle", "Back up, restore"), (Page::Tiles, "Ad boyu", "Name size"),
     (Page::About, "Güncelleme, yeni sürüm", "Update, new version"), (Page::About, "Hakkında, GitHub, açık kaynak", "About, GitHub, open source"), (Page::About, "Bağış, kahve ısmarla", "Donate, buy a coffee"),
     (Page::Gallery, "Altın fiyatı, tarihte bugün", "Gold price, on this day"), (Page::Gallery, "Pil grafiği, hava grafiği", "Battery graph, weather graph"), (Page::Gallery, "Yapraklı saat, fotoğraflı saat", "Flip clock, photo clock"),
@@ -381,7 +386,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
                 (l("Görünüm", "Look"), vec![(Page::Look, look.as_str()), (Page::Back, bg), (Page::Tiles, ["4", "6", "8"][c.grid.min(2) as usize]), (Page::Icons, ground::names()[c.ground.min(5) as usize]), (Page::Faces, effect)]),
                 (l("Sayfalar", "Pages"), vec![(Page::Layouts, ""), (Page::Gallery, ""), (Page::Menu, menu), (Page::Feed, if c.feed { engine } else { l("Kapalı", "Off") }), (Page::Bars, "")]),
                 (l("Akıllı", "Smart"), vec![(Page::Ai, a.service().map_or("", |x| x.1.name)), (Page::Weather, city), (Page::Roles, "")]),
-                (l("Telefon", "Phone"), vec![(Page::Moves, ""), (Page::Typing, if tr::english() { "English" } else { "Türkçe" }), (Page::Net, net), (Page::System, ""), (Page::About, env!("CARGO_PKG_VERSION"))]),
+                (l("Telefon", "Phone"), vec![(Page::Moves, ""), (Page::Typing, if tr::english() { "English" } else { "Türkçe" }), (Page::Net, net), (Page::Power, if a.saving() { l("Tasarruf açık", "Saver on") } else { "" }), (Page::System, ""), (Page::About, env!("CARGO_PKG_VERSION"))]),
             ];
             for (name, v) in groups {
                 u.head(cv, name);
@@ -396,6 +401,8 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
         }
         Page::Net => net(&mut u, cv),
         Page::About => about(&mut u, cv),
+        Page::Power => power(&mut u, cv),
+        Page::Center => center(&mut u, cv),
         Page::Layouts => {
             u.text(cv, l("Düzen seçince şimdiki ana sayfan saklanır; aşağıdan geri alabilirsin.", "Your current home page is kept when you pick a layout; undo it below."));
             let (g, w) = (12.0 * s, (u.wide() - 12.0 * s) / 2.0);
@@ -638,7 +645,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.toggle(cv, l("Takvimde sıradaki etkinlik", "Next event on Calendar tile"), c.calendar, Flag::Calendar);
             u.head(cv, l("Hareket ve pil", "Motion and battery"));
             u.pick(cv, l("Arka plan hareketi", "Background motion"), &[l("Az", "Low"), l("Normal", "Normal"), l("Çok", "High")], c.motion, Pick::Motion);
-            u.toggle(cv, l("Pil %15'e inince animasyonları durdur", "Stop animations below 15% battery"), c.saver, Flag::Saver);
+            u.item(cv, ic::ENERGY_SAVINGS_LEAF, l("Tasarruf modu ve ölçüm", "Battery saver and measurements"), "", Page::Power, false);
             u.text(cv, l("Arka plan hareketi, ekrana bir süre dokunmayınca durur, dokununca sürer. Kutucuklar dönmeye devam eder.", "Background motion rests when you have not touched the screen for a while. Tiles keep turning."));
         }
         Page::Weather => {
@@ -666,7 +673,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             if c.nav {
                 u.pick(cv, l("Alt çubuğun zemini", "Bottom bar background"), &[l("Sade", "Plain"), l("Tema rengi", "Theme colour"), l("Saydam", "Clear")], c.nav_style, Pick::NavStyle);
                 u.pick(cv, l("Orta tuş", "Middle key"), &["WinKaroid", l("Daire", "Circle"), l("Kare", "Square"), l("Ev", "House")], c.nav_mark, Pick::NavMark);
-                u.pick(cv, l("Sağ tuş ne yapsın", "Right key"), &[l("Arama", "Search"), l("Uygulamalar", "Apps"), l("Sol sayfa", "Left page"), l("Bildirimler", "Notifications"), l("Ayarlar", "Settings"), l("Fener", "Torch")], c.nav_right, Pick::NavRight);
+                u.pick(cv, l("Sağ tuş ne yapsın", "Right key"), &[l("Arama", "Search"), l("Uygulamalar", "Apps"), l("Sol sayfa", "Left page"), l("Bildirimler", "Notifications"), l("Ayarlar", "Settings"), l("Fener", "Torch"), l("Hızlı düğmeler", "Quick actions"), l("Tasarruf modu", "Battery saver")], c.nav_right, Pick::NavRight);
                 u.pick(cv, l("Çubuk boyu", "Bar height"), &[l("İnce", "Slim"), l("Orta", "Medium"), l("Kalın", "Tall")], c.nav_size, Pick::NavSize);
             }
             u.text(cv, l("Kapatırsan telefonun kendi çubukları görünür.", "When off, the phone's own bars are shown."));
@@ -757,7 +764,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.text(cv, l("Yazdığın soru seçtiğin servise gider. Günün özeti kutusuna dokunursan hava, sıradaki etkinlik, ilk işin ve bildirim sayın da gönderilir; bildirimlerin içeriği hiçbir zaman gönderilmez.", "What you type goes to the chosen service. Tapping the daily brief also sends the weather, next event, first task and the number of notifications; notification contents are never sent."));
         }
         Page::Moves => {
-            let v = [l("Bildirimler", "Notifications"), l("Uygulama ara", "Search apps"), l("Kutu ekle", "Add a tile"), l("Ayarlar", "Settings"), l("Fener", "Torch"), l("Hiçbir şey", "Nothing"), l("Uygulamalar", "All apps"), l("Sol sayfa", "Left page")];
+            let v = [l("Bildirimler", "Notifications"), l("Uygulama ara", "Search apps"), l("Kutu ekle", "Add a tile"), l("Ayarlar", "Settings"), l("Fener", "Torch"), l("Hiçbir şey", "Nothing"), l("Uygulamalar", "All apps"), l("Sol sayfa", "Left page"), l("Hızlı düğmeler", "Quick actions"), l("Tasarruf modu", "Battery saver")];
             u.pick(cv, l("Ana sayfayı aşağı çekince", "Pull the home page down"), &v, c.pull, Pick::Pull);
             u.pick(cv, l("Boş yere çift dokununca", "Double tap an empty spot"), &v, c.double, Pick::Double);
             u.pick(cv, l("Animasyon hızı", "Animation speed"), &[l("Yavaş", "Slow"), l("Normal", "Normal"), l("Hızlı", "Fast")], c.speed, Pick::Speed);
@@ -843,6 +850,188 @@ pub(crate) fn effects() -> [&'static str; 7] {
     [
         l("Dönme", "Flip"), l("Kayma", "Slide"), l("Karışık", "Mixed"), l("Göz kırpma", "Peek"), l("Küp", "Cube"), l("Yana dönme", "Side flip"), l("Şeritler", "Strips"),
     ]
+}
+
+/// Büyük aç/kapat düğmesi
+fn eco_card(u: &mut Ui, cv: &mut Canvas) {
+    use crate::power::Why;
+    let (a, t, s) = (u.a, u.t, u.s);
+    let why = a.eco();
+    let on = why != Why::Off;
+    let r = Rect::new(u.m, u.y, u.wide(), 92.0 * s);
+    let hit = Hit::Set(Set::Eco);
+    pose(a, cv, r, hit);
+    cv.tile(r, 14.0 * s, if on { Color::hex(0x1f7a4d) } else { t.fg.a(0.10) }, None);
+    let ink = if on { WHITE } else { t.fg };
+    cv.icon(ic::ENERGY_SAVINGS_LEAF, r.x + 42.0 * s, r.cy(), 42.0 * s, ink);
+    let room = r.w - 96.0 * s;
+    cv.text_fit(if on { l("Tasarruf modu açık", "Battery saver is on") } else { l("Tasarruf modu kapalı", "Battery saver is off") }, r.x + 82.0 * s, r.y + 41.0 * s, Light, 23.0 * s, ink, room);
+    let note = match why {
+        Why::Off => l("Açmak için dokun", "Tap to turn on"),
+        Why::Manual => l("Sen açtın. Kapatmak için dokun", "You turned it on. Tap to turn off"),
+        Why::Low => l("Şarj azaldığı için açıldı", "On because the charge is low"),
+        Why::Android => l("Telefonun pil tasarrufu açık", "Your phone's own saver is on"),
+    };
+    cv.text_fit(note, r.x + 82.0 * s, r.y + 66.0 * s, Light, 14.5 * s, ink.a(0.85), room);
+    cv.hit(r, hit);
+    cv.restore();
+    u.y += r.h + 14.0 * s;
+}
+
+/// Tasarruf modu ve ölçüm
+fn power(u: &mut Ui, cv: &mut Canvas) {
+    let (a, t, s) = (u.a, u.t, u.s);
+    let c = &a.cfg;
+    eco_card(u, cv);
+    u.text(cv, l("Kutucuklar dönmez, efektler ve arka plan durur, saatlerde saniye gizlenir, kutular internetten kendiliğinden tazelenmez. Aramalar, mesajlar ve bildirim sayıları çalışmaya devam eder.", "Tiles stop turning, effects and the background rest, clocks hide seconds and tiles do not refresh from the internet by themselves. Calls, messages and notification counts keep working."));
+    u.toggle(cv, l("Şarj azalınca kendiliğinden aç", "Turn on when the battery is low"), c.eco_auto, Flag::Saver);
+    if c.eco_auto {
+        let v = crate::power::LEVELS.map(|x| if tr::english() { format!("{x}%") } else { format!("%{x}") });
+        u.pick(cv, l("Şu şarjın altında", "Below this charge"), &[&v[0], &v[1], &v[2], &v[3]], c.eco_at, Pick::EcoAt);
+    }
+    u.toggle(cv, l("Telefonun pil tasarrufuna uy", "Follow the phone's own saver"), c.eco_sys, Flag::EcoSys);
+    u.toggle(cv, l("Arka planı da sadeleştir", "Plain background too"), c.eco_plain, Flag::EcoPlain);
+    u.text(cv, l("Ana sayfaya \"Tasarruf modu\" kutusunu ekleyip tek dokunuşla geçebilirsin: ayarlar > kutu ekle.", "Add the \"Battery saver\" tile to switch with one tap: settings > add a tile."));
+
+    u.head(cv, l("Ne kadar harcıyor?", "What does it use?"));
+    u.button(cv, l("ölçümü başlat", "start measuring"), l("Ana sayfayı 20 saniye bütün efektlerle, 20 saniye tasarruf modunda çalıştırıp karşılaştırır. Kabloyu çıkar ve ekrana dokunma.", "Runs the home page for 20 seconds with every effect and 20 seconds in battery saver, then compares. Unplug the phone and do not touch the screen."), Set::Lab);
+    if let [Some(x), Some(y)] = a.lab.rows {
+        let w = u.wide();
+        let (c1, c2) = (u.m + w * 0.48, u.m + w * 0.76);
+        cv.text_fit(l("Efektli", "Effects"), c1, u.y + 16.0 * s, Bold, 14.0 * s, t.acc, w * 0.27);
+        cv.text_fit(l("Tasarruf", "Saver"), c2, u.y + 16.0 * s, Bold, 14.0 * s, t.acc, w * 0.24);
+        u.y += 26.0 * s;
+        let mb = |k: u64| format!("{:.0} MB", k as f32 / 1024.0);
+        let ma = |v: u32| if v == 0 || a.lab.plugged { "—".to_string() } else { format!("{v} mA") };
+        for (name, p, q) in [
+            (l("İşlemci", "Processor"), format!("%{:.1}", x.cpu()), format!("%{:.1}", y.cpu())),
+            (l("Çizim", "Drawing"), format!("{:.0} {}", x.fps(), l("kare/sn", "fps")), format!("{:.1} {}", y.fps(), l("kare/sn", "fps"))),
+            ("RAM", mb(x.p.ram), mb(y.p.ram)),
+            (l("Bunun grafiği", "Graphics part"), mb(x.p.gpu), mb(y.p.gpu)),
+            (l("Telefonun akımı", "Phone current"), ma(x.p.ma), ma(y.p.ma)),
+        ] {
+            cv.rect(Rect::new(u.m, u.y, w, 1.0 * s), t.line);
+            cv.text_fit(name, u.m, u.y + 24.0 * s, Light, 16.5 * s, t.fg, w * 0.46);
+            cv.text_fit(&p, c1, u.y + 24.0 * s, Light, 16.5 * s, t.fg, w * 0.27);
+            cv.text_fit(&q, c2, u.y + 24.0 * s, Light, 16.5 * s, t.fg, w * 0.24);
+            u.y += 36.0 * s;
+        }
+        u.y += 6.0 * s;
+        u.text(cv, &format!("{} {:.1} MB, {} {:.1} MB", l("Kapladığı yer: uygulama", "Storage: app"), x.p.app as f32 / 1024.0, l("veri", "data"), x.p.data as f32 / 1024.0));
+        u.text(cv, if a.lab.plugged {
+            l("Telefon şarjdayken akım ölçülemez. Kabloyu çıkarıp yeniden dene.", "Current cannot be measured while charging. Unplug and try again.")
+        } else {
+            l("İşlemci: bir çekirdeğin yüzdesi. Akım: ekranla birlikte bütün telefonun çektiği; WinKaroid'in payı iki sütun arasındaki farktan anlaşılır. Telefon bildirmiyorsa çizgi görünür.", "Processor: percent of one core. Current: the whole phone including the screen; the difference between the columns shows WinKaroid's part. A dash means the phone does not report it.")
+        });
+    }
+}
+
+/// Hızlı düğmeler: (simge, ad, açık mı)
+pub(crate) const QUICK: usize = 12;
+fn quick_item(a: &App, k: usize) -> (char, &'static str, bool) {
+    match k {
+        0 => (ic::ENERGY_SAVINGS_LEAF, l("Tasarruf", "Saver"), a.saving()),
+        1 => (ic::FLASHLIGHT_ON, l("Fener", "Torch"), a.device.torch),
+        2 => (ic::WIFI, "Wi-Fi", a.phone.wifi.is_some()),
+        3 => (ic::BLUETOOTH, "Bluetooth", false),
+        4 => (ic::CELL_TOWER, l("Mobil veri", "Mobile data"), false),
+        5 => (ic::FLIGHT, l("Uçak modu", "Airplane"), false),
+        6 => (ic::EXPLORE, l("Konum", "Location"), false),
+        7 => (ic::BRIGHTNESS_MEDIUM, l("Ekran", "Display"), false),
+        8 => (ic::VOLUME_UP, l("Ses", "Sound"), false),
+        9 => (ic::DARK_MODE, l("Koyu tema", "Dark theme"), a.cfg.dark),
+        10 => (ic::SETTINGS, l("Telefon ayarı", "System"), false),
+        _ => (ic::TUNE, "WinKaroid", false),
+    }
+}
+
+/// Hızlı düğmeler ve bildirimler
+fn center(u: &mut Ui, cv: &mut Canvas) {
+    let (a, t, s) = (u.a, u.t, u.s);
+    let g = 6.0 * s;
+    let z = (u.wide() - 3.0 * g) / 4.0;
+    let n = if a.quick_all { QUICK } else { 4 };
+    for k in 0..n {
+        let r = Rect::new(u.m + (k % 4) as f32 * (z + g), u.y + (k / 4) as f32 * (z * 0.86 + g), z, z * 0.86);
+        let (icon, name, on) = quick_item(a, k);
+        let hit = Hit::Set(Set::Quick(k as u8));
+        pose(a, cv, r, hit);
+        let back = if on { t.acc } else { t.fg.a(0.13) };
+        let ink = if on { crate::ground::ink(t.acc) } else { t.fg };
+        cv.tile(r, 8.0 * s, back, None);
+        cv.icon(icon, r.cx(), r.y + r.h * 0.40, 27.0 * s, ink);
+        let w = cv.measure(name, Light, 13.0 * s).min(z - 8.0 * s);
+        cv.text_fit(name, r.cx() - w / 2.0, r.y + r.h - 11.0 * s, Light, 13.0 * s, ink, z - 8.0 * s);
+        cv.hit(r, hit);
+        cv.restore();
+    }
+    u.y += n.div_ceil(4) as f32 * (z * 0.86 + g) + 6.0 * s;
+    u.chips(cv, "", &[if a.quick_all { l("Daha az", "Collapse") } else { l("Tüm düğmeler", "Expand") }, l("Android paneli", "Android panel")], 9, |i| if i == 0 { Set::More } else { Set::Quick(99) });
+    u.head(cv, l("Bildirimler", "Notifications"));
+    let v = a.news_list();
+    if !a.notif_access {
+        u.button(cv, l("bildirim erişimini aç", "allow notification access"), l("Bildirimlerin burada ve kutularda görünmesi için gerekir.", "Needed to show notifications here and on tiles."), Set::Go(Page::System));
+    } else if v.is_empty() {
+        u.text(cv, l("Yeni bildirim yok.", "Nothing new."));
+    }
+    for (i, (p, n)) in v.iter().take(20).enumerate() {
+        let r = Rect::new(u.m, u.y, u.wide(), 66.0 * s);
+        let skip = u.off(r.h);
+        u.y += r.h + 5.0 * s;
+        if skip {
+            continue;
+        }
+        let hit = Hit::Set(Set::Notif(i));
+        pose(a, cv, r, hit);
+        cv.rect(r, t.fg.a(0.08));
+        let id = a.apps.iter().find(|x| crate::kinds::package(&x.id) == p.as_str()).map(|x| x.id.as_str()).unwrap_or(p.as_str());
+        let b = Rect::new(r.x + 9.0 * s, r.y + 11.0 * s, 44.0 * s, 44.0 * s);
+        let mut x = Tile::new(0, crate::grid::What::App(id.to_string()), Size::Small);
+        x.uid = 0;
+        let gr = crate::view::ground(a, &x, t.acc);
+        cv.tile4(b, 7.0 * s, gr.c, None);
+        crate::view::app_icon(a, cv, id, b.cx(), b.cy(), b.w, &gr, gr.ink());
+        let x = b.x + b.w + 12.0 * s;
+        let room = r.x + r.w - x - 10.0 * s;
+        let more = if n.count > 1 { format!("  ({})", n.count) } else { String::new() };
+        cv.text_fit(&format!("{}{more}", n.title), x, r.y + 28.0 * s, Bold, 16.0 * s, t.fg, room);
+        cv.text_fit(&n.text, x, r.y + 50.0 * s, Light, 15.0 * s, t.dim, room);
+        cv.hit(r, hit);
+        cv.restore();
+    }
+}
+
+impl App {
+    /// Yeniden eskiye, paketiyle birlikte
+    pub(crate) fn news_list(&self) -> Vec<(String, crate::app::Notif)> {
+        let mut v: Vec<_> = self.notifs.iter().filter(|n| !n.1.title.is_empty()).map(|(p, n)| (p.clone(), n.clone())).collect();
+        v.sort_by_key(|n| (std::cmp::Reverse(n.1.when), n.0.clone()));
+        v
+    }
+    pub(crate) fn quick(&mut self, k: u8) {
+        use crate::app::Action;
+        let go = match k {
+            0 => return self.eco_toggle(),
+            1 => return self.actions.push(Action::Torch(!self.device.torch)),
+            2 => "android.settings.WIFI_SETTINGS",
+            3 => "android.settings.BLUETOOTH_SETTINGS",
+            4 => "android.settings.DATA_ROAMING_SETTINGS",
+            5 => "android.settings.AIRPLANE_MODE_SETTINGS",
+            6 => "android.settings.LOCATION_SOURCE_SETTINGS",
+            7 => "android.settings.DISPLAY_SETTINGS",
+            8 => "android.settings.SOUND_SETTINGS",
+            9 => {
+                self.cfg.dark = !self.cfg.dark;
+                self.cfg.auto = 0;
+                self.bars();
+                return self.save_cfg();
+            }
+            10 => "android.settings.SETTINGS",
+            11 => return self.open(Page::Index),
+            _ => return self.actions.push(Action::ExpandShade),
+        };
+        self.actions.push(Action::Open(go));
+    }
 }
 
 /// Hakkında: sürüm, güncelleme, kaynak kodu ve destek

@@ -120,6 +120,8 @@ pub struct Phone {
     /// 0..=4; `None`: bağlı değil / SIM yok
     pub wifi: Option<u8>,
     pub cell: Option<u8>,
+    /// Android'in kendi pil tasarrufu
+    pub saver: bool,
 }
 
 /// Uygulamanın WinKaroid'den açılma sayacı (yalnız telefonda tutulur)
@@ -178,6 +180,7 @@ pub enum Touch {
 }
 
 pub enum Event {
+    Probe(crate::power::Probe),
     /// Güncellemenin durumu
     Update(crate::update::Stage),
     Resize { w: f32, h: f32, density: f32, top: f32, bottom: f32 },
@@ -261,6 +264,8 @@ pub enum Action {
     /// Telefon klavyesini aç (başlangıç yazısıyla) ya da kapat
     Ime(Option<String>),
     Paste,
+    /// Verilen süre (sn) boyunca işlemci, RAM ve akım ölç
+    Measure(u32),
     /// Panoya yaz
     Copy(String),
     PickWall,
@@ -292,7 +297,7 @@ pub enum Key {
 pub enum Flag {
     Dark, Daily, Labels, Bold, Outline, Mono, Live, Photos, Calendar, Haptic, Status, Percent, Nav, Hour12, Fahrenheit,
     Pack, Glyphs, BackNotif, BackUsage, BackInfo, Badge, ShowSignal, ShowClock, ShowBattery, Feed, NewsImages,
-    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Blend, ShowDate, Strip, Folders, Topics, FeedTitle,
+    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Blend, ShowDate, Eco, EcoSys, EcoPlain, Strip, Folders, Topics, FeedTitle,
 }
 /// Seçenekli ayarlar
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -300,7 +305,7 @@ pub enum Pick {
     Lang, Bg, Shape, Shine, Gap, Grid, Scale, Icon, Flip, Motion, Menu, Sort, Ime,
     Drawer, Columns, Pull, Double, Ground, Plate, Cut, Margin, Align, Speed, Engine, Ai,
     Tempo, Auto, Fx, FxMany, AppFx, TapFx, FeedStyle, NewsLook, NewsCount, Quake,
-    Palette, Spread, NavStyle, NavMark, NavRight, NavSize, ClockAt, NameSize,
+    EcoAt, Palette, Spread, NavStyle, NavMark, NavRight, NavSize, ClockAt, NameSize,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Slide {
@@ -311,6 +316,7 @@ pub enum Slide {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     About,
+    Power, Center,
     Index, Look, Back, Tiles, Menu, Roles, Bars, Typing, System, Layouts,
     /// Sol sayfa, yapay zekâ ve hareketler
     Feed, Ai, Moves,
@@ -327,6 +333,12 @@ pub enum Set {
     /// Kendi temam: uygula (boşsa sakla) ya da üstüne yaz
     Mine(usize, bool),
     Backup,
+    Eco,
+    Lab,
+    /// Hızlı düğme, tüm düğmeler, bildirimi aç (sıra)
+    Quick(u8),
+    More,
+    Notif(usize),
     Unpack,
     /// 0 depo, 1 sorun bildir, 2 sürümler, 3 bağış, 4 lisans
     Web(u8),
@@ -742,7 +754,7 @@ pub struct App {
     pub(crate) drift_v: f32,
     /// Son dokunuşlar: (x, y, an)
     pub(crate) taps: Vec<(f32, f32, f64)>,
-    touched: f64,
+    pub(crate) touched: f64,
     pub cfg: Settings,
     pub tiles: Vec<Tile>,
     pub(crate) uid: u32,
@@ -805,6 +817,10 @@ pub struct App {
     /// Uygulama listesinde yapılan işin kısa bildirimi
     pub toast: Option<(String, f64)>,
     pub update: crate::update::Update,
+    pub lab: crate::power::Lab,
+    /// Kendiliğinden açılan tasarruf modu elle kapatıldı
+    pub(crate) eco_skip: bool,
+    pub(crate) quick_all: bool,
     pub mine: [Option<String>; crate::style::SLOTS],
     /// Panodan yedek bekleniyor
     pub(crate) unpacking: bool,
@@ -899,7 +915,7 @@ impl App {
             items: vec![], items_title: String::new(), input: None, input_a: 0.0, shift: false, sym: false, ime_on: false,
             weather: None, rates: None, city: None, device: Device::default(), due: [0; 2], undo: None, buzzed: HashSet::new(),
             seed: 0x2f6e_2b1, calm: false,
-            edit: None, edit_a: 0.0, drag: None, resize: None, before: None, past: vec![], feed: Scroller::default(), live: Default::default(), answer: String::new(), blank_tap: -9.0, toast: None, update: Default::default(), mine: Default::default(), unpacking: false, notif_lock: None, held: None, lift: None, fold: None, fold_a: 0.0, letter: None, shortcuts: vec![], arrived: -9.0, woke: true, folder: None, folder_a: 0.0, rename: None,
+            edit: None, edit_a: 0.0, drag: None, resize: None, before: None, past: vec![], feed: Scroller::default(), live: Default::default(), answer: String::new(), blank_tap: -9.0, toast: None, update: Default::default(), lab: Default::default(), eco_skip: false, quick_all: false, mine: Default::default(), unpacking: false, notif_lock: None, held: None, lift: None, fold: None, fold_a: 0.0, letter: None, shortcuts: vec![], arrived: -9.0, woke: true, folder: None, folder_a: 0.0, rename: None,
             search: None, kb_a: 0.0, jump: false, jump_a: 0.0, menu: None, menu_a: 0.0,
             settings_a: 0.0, reset_armed: false,
             trans: Trans::In { t0: -1.0 },
@@ -1388,6 +1404,7 @@ impl App {
             Event::Pause => {
                 self.touch(Touch::Cancel, 0.0, 0.0, self.now);
                 self.paused = true;
+                self.lab_stop();
                 if matches!(self.trans, Trans::Out { .. }) {
                     self.trans = Trans::Hidden { since: self.now };
                 }
@@ -1442,10 +1459,8 @@ impl App {
             Event::IsDefault(b) => self.is_default = b,
             Event::NotifAccess(b) => self.notif_access = b,
             Event::NotifLock(k) => self.notif_lock = k,
-            Event::Phone(p) => {
-                self.phone = p;
-                self.note_battery();
-            }
+            Event::Phone(p) => self.phone_state(p),
+            Event::Probe(p) => self.lab_got(p),
             Event::Device(d) => self.device = Device { torch: self.device.torch, ..d },
             Event::Torch(b) => self.device.torch = b,
             Event::Http { tag, body } => self.http(tag, body),
@@ -1566,7 +1581,7 @@ impl App {
         }
     }
 
-    fn home(&mut self) {
+    pub(crate) fn home(&mut self) {
         let instant = matches!(self.trans, Trans::Hidden { .. } | Trans::Out { .. });
         self.menu = None;
         self.jump = false;
@@ -1627,6 +1642,7 @@ impl App {
     fn touch(&mut self, kind: Touch, x: f32, y: f32, t: f64) {
         self.touched = self.now;
         if kind == Touch::Down {
+            self.lab_stop();
             if self.cfg.tap_fx > 0 && !self.typing() {
                 self.taps.truncate(5);
                 self.taps.insert(0, (x, y, self.now));
@@ -2046,7 +2062,7 @@ impl App {
                 self.haptic();
                 match self.cfg.nav_right {
                     0 => self.open_search(),
-                    k => self.gesture([1, 6, 7, 0, 3, 4][k.min(5) as usize]),
+                    k => self.gesture([1, 6, 7, 0, 3, 4, 8, 9][k.min(7) as usize]),
                 }
             }
             Hit::App(i) => {
@@ -2380,6 +2396,11 @@ impl App {
                 self.clear_way();
                 self.page_to = if k == 6 { 1.0 } else if self.cfg.feed { -1.0 } else { 0.0 };
             }
+            8 => {
+                self.clear_way();
+                self.open(Page::Center);
+            }
+            9 => self.eco_toggle(),
             _ => {}
         }
     }
@@ -2563,7 +2584,18 @@ impl App {
             (self.touched, self.arrived) = (now, now);
         }
         self.clock = clock;
+        self.sun();
+        self.lab_step();
+        self.lab.drawn += 1;
+        if matches!(self.lab.on, Some((0, ..))) {
+            self.touched = now;
+        }
+        // Tasarruf modunda ve ölçümde yalnız bu karenin ayarları değişir, kayıtlı olanlar değil.
+        let own = self.worn().map(|c| std::mem::replace(&mut self.cfg, c));
         let moving = self.update(dt);
+        if self.saving() {
+            self.clock.sec = 0;
+        }
         cv.shape = self.cfg.shape;
         cv.shine = self.cfg.shine == 1;
         cv.begin();
@@ -2576,7 +2608,25 @@ impl App {
         self.set.max = (cv.extent - self.h).max(0.0);
         self.feed.max = (cv.extent2 - self.h).max(0.0);
         self.hits.clone_from(&cv.hits);
+        self.clock = clock;
+        if let Some(c) = own {
+            self.cfg = c;
+        }
         moving
+    }
+
+    fn sun(&mut self) {
+        // Güneşe göre koyu/açık
+        if self.cfg.auto == 1 {
+            let (up, down) = self.weather.as_ref().filter(|w| w.sunset > w.sunrise).map_or((420, 1140), |w| (w.sunrise, w.sunset));
+            let m = self.clock.hour as u32 * 60 + self.clock.min as u32;
+            let dark = m < up || m >= down;
+            if dark != self.cfg.dark && self.clock.epoch_ms > 0 {
+                self.cfg.dark = dark;
+                self.bars();
+                self.save_cfg();
+            }
+        }
     }
 
     fn update(&mut self, dt: f32) -> bool {
@@ -2647,17 +2697,6 @@ impl App {
         self.taps.retain(|t| now - t.2 < crate::fun::TAP);
         a |= !self.taps.is_empty();
         self.tend();
-        // Güneşe göre koyu/açık
-        if self.cfg.auto == 1 {
-            let (up, down) = self.weather.as_ref().filter(|w| w.sunset > w.sunrise).map_or((420, 1140), |w| (w.sunrise, w.sunset));
-            let m = self.clock.hour as u32 * 60 + self.clock.min as u32;
-            let dark = m < up || m >= down;
-            if dark != self.cfg.dark && self.clock.epoch_ms > 0 {
-                self.cfg.dark = dark;
-                self.bars();
-                self.save_cfg();
-            }
-        }
         a |= !self.live.wait.is_empty() && self.page < -0.01 || self.live.ai_wait.is_some() || self.live.testing || (self.stack.last() == Some(&Page::Faces) && self.cfg.live);
 
         self.start.max = (self.start_height() - self.h).max(0.0);
@@ -2765,10 +2804,6 @@ impl App {
         a
     }
 
-    /// Kullanıcı istediyse pil azalınca animasyonlar durur.
-    fn saving(&self) -> bool {
-        self.cfg.saver && self.phone.battery > 0 && self.phone.battery <= 15 && !self.phone.charging
-    }
     fn live(&self, t: &Tile) -> bool {
         self.back_of(t).is_some()
     }
@@ -2819,7 +2854,7 @@ impl App {
         }
         self.tiles = list;
         // Galeri kutucuğundaki geçiş
-        a || (!quiet && self.photos.len() > 1 && self.cfg.photos && now % 7.0 < 0.8)
+        a || (!quiet && !low && self.photos.len() > 1 && self.cfg.photos && now % 7.0 < 0.8)
     }
 
     /// Yalnızca arka plan akıyorsa `true`: 30 kare/sn yeter, telefon ısınmaz.
@@ -2832,23 +2867,26 @@ impl App {
         if let Some((_, t)) = &self.toast {
             return (2.05 - (self.now - t)).clamp(0.01, 2.0);
         }
-        let mut w = 60.05 - self.clock.sec as f64;
-        if self.stack.is_empty() && self.page.abs() < 0.99 && self.seen().any(|(w, t)| widgets::ticking(w, t)) {
+        let low = self.saving();
+        let mut w = (60.05 - self.clock.sec as f64).min(self.lab_wait());
+        if self.stack.is_empty() && self.page.abs() < 0.99 && self.seen().any(|(w, t)| widgets::ticking(w, t) && !(low && widgets::clockwork(w))) {
             w = w.min(1.002 - self.clock.epoch_ms.rem_euclid(1000) as f64 / 1000.0);
         }
         if self.page.abs() < 0.99 && self.stack.is_empty() && self.edit.is_none() {
             let all = self.tiles.iter().chain(self.tiles.iter().filter_map(|t| t.kids()).flatten());
-            for t in all.filter(|t| self.live(t)) {
+            for t in all.filter(|t| (!low || t.flip_to > 0.0) && self.live(t)) {
                 w = w.min(t.next_flip - self.now);
             }
-            if self.arrived > 0.0 {
+            if self.arrived > 0.0 && !low {
                 w = w.min(self.arrived + 0.52 - self.now);
             }
-            if self.photos.len() > 1 && self.cfg.photos {
+            if self.photos.len() > 1 && self.cfg.photos && !low {
                 w = w.min(7.0 - self.now % 7.0);
             }
         }
-        w = w.min(self.next_net());
+        if !low {
+            w = w.min(self.next_net());
+        }
         w.clamp(0.01, 60.0)
     }
 }

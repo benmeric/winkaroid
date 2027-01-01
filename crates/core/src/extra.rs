@@ -489,9 +489,12 @@ impl App {
                 self.due[1] = now + HOUR / 60;
                 self.actions.push(Action::Http(Req { tag: NET_RATES, url: wx::RATES_URL.into(), ..Req::default() }));
             }
-            self.tend_feed(now);
-            self.tend_more(now);
-            self.tend_update(now);
+            // Tasarruf modunda kutular kendiliğinden değil, telefona dokunurken tazelenir.
+            if !self.saving() || self.now - self.touched < 8.0 {
+                self.tend_feed(now);
+                self.tend_more(now);
+                self.tend_update(now);
+            }
             self.tend_hosts();
         }
         let want = self.cfg.ime == 1 && self.typing();
@@ -842,6 +845,7 @@ impl App {
                 v.truncate(400);
                 self.set_data(uid, v.iter().map(i64::to_string).collect::<Vec<_>>().join(","));
             }
+            W::Eco => self.eco_toggle(),
             W::Torch => self.actions.push(Action::Torch(!self.device.torch)),
             W::Rates if self.cut_off() => self.open(Page::Net),
             W::Rates => {
@@ -975,7 +979,10 @@ impl App {
             Flag::Ends => &mut c.ends,
             Flag::Blend => &mut c.blend,
             Flag::ShowDate => &mut c.show_date,
-            Flag::Saver => &mut c.saver,
+            Flag::Saver => &mut c.eco_auto,
+            Flag::Eco => &mut c.eco,
+            Flag::EcoSys => &mut c.eco_sys,
+            Flag::EcoPlain => &mut c.eco_plain,
             Flag::Strip => &mut c.strip,
             Flag::Folders => &mut c.folders,
             Flag::Topics => &mut c.topics,
@@ -1019,6 +1026,7 @@ impl App {
             Pick::FeedStyle => &mut c.feed_style,
             Pick::NewsLook => &mut c.news_look,
             Pick::NewsCount => &mut c.news_count,
+            Pick::EcoAt => &mut c.eco_at,
             Pick::Palette => &mut c.palette,
             Pick::Spread => &mut c.spread,
             Pick::NavStyle => &mut c.nav_style,
@@ -1110,6 +1118,20 @@ impl App {
                 }
             }
             Set::Mine(i, save) => self.mine(i, save),
+            Set::Eco => return self.eco_toggle(),
+            Set::Lab => return self.lab_start(),
+            Set::More => {
+                self.quick_all = !self.quick_all;
+                return;
+            }
+            Set::Quick(k) => return self.quick(k),
+            Set::Notif(i) => {
+                let Some(p) = self.news_list().get(i).map(|x| x.0.clone()) else { return };
+                if let Some(id) = self.apps.iter().find(|a| crate::kinds::package(&a.id) == p).map(|a| a.id.clone()) {
+                    self.actions.push(Action::Launch(id));
+                }
+                return;
+            }
             Set::Backup => {
                 let s = self.backup();
                 self.actions.push(Action::Copy(s));

@@ -121,7 +121,7 @@ settings! {
     // Alt tuşlar: zemin (0 koyu, 1 tema rengi, 2 saydam), orta işaret, sağ tuşun işi, boy
     u8 nav_style = 0, 2.0;
     u8 nav_mark = 0, 3.0;
-    u8 nav_right = 0, 5.0;
+    u8 nav_right = 0, 7.0;
     u8 nav_size = 1, 2.0;
     // Üst çubukta saatin yeri: 0 sağ, 1 orta, 2 sol
     u8 clock_at = 0, 2.0;
@@ -179,7 +179,12 @@ settings! {
     // Canlılık: 0 = az (pil dostu), 1 = normal, 2 = çok
     u8 motion = 1, 2.0;
     // Pil %15'in altına inince animasyonlar dursun
-    bool saver = false, 0.0;
+    // Tasarruf modu: elle, şarj azalınca (power::LEVELS), telefonun tasarrufuyla, arka planı da sadeleştir
+    bool eco = false, 0.0;
+    bool eco_auto = true, 0.0;
+    u8 eco_at = 1, 3.0;
+    bool eco_sys = true, 0.0;
+    bool eco_plain = true, 0.0;
     bool photos = false, 0.0;
     bool calendar = false, 0.0;
     bool haptic = true, 0.0;
@@ -204,9 +209,9 @@ settings! {
     u8 drawer = 0, 1.0;
     // Sütun (ızgara tarzında): 0 = 4, 1 = 5, 2 = 6
     u8 columns = 0, 2.0;
-    // Aşağı çekince / çift dokununca: 0 bildirim, 1 arama, 2 kutu ekle, 3 ayarlar, 4 fener, 5 hiçbir şey, 6 menü, 7 sol sayfa
-    u8 pull = 0, 7.0;
-    u8 double = 5, 7.0;
+    // Aşağı çekince / çift dokununca: 0 bildirim, 1 arama, 2 kutu ekle, 3 ayarlar, 4 fener, 5 hiçbir şey, 6 menü, 7 sol sayfa, 8 hızlı düğmeler, 9 tasarruf modu
+    u8 pull = 0, 9.0;
+    u8 double = 5, 9.0;
     // Kutucuk zemini: 0 tema, 1 uygulamanın kendi zemini, 2 beyaz, 3 siyah, 4 soluk, 5 akıllı
     u8 ground = 5, 5.0;
     // Menüdeki simge zemini: 0 kesik köşe, 1 daire, 2 yuvarlak köşeli

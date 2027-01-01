@@ -6,6 +6,7 @@ use crate::render::Msg;
 use crate::store::{self, context, lock, BARS, EDIT, LISTENER, WANT_CALENDAR, WANT_PHOTOS, WANT_WALL};
 use crate::log;
 use karo_core::app::ICON;
+use karo_core::power::Probe;
 use karo_core::update::{File, Stage};
 use karo_core::iconproc::{self, LAYER};
 use karo_core::{Action, AppInfo, Device, Event, IconImage, Image, NetState, Notif, Phone, Req, Shortcut};
@@ -254,6 +255,7 @@ pub enum Net {
     Text(Req),
     /// Haber resmi: (yer, adres)
     Image(u8, String),
+    Measure(u32),
     /// Yeni sürüm: indir, doğrula, kur
     Update { full: Option<File>, sade: Option<File> },
 }
@@ -283,6 +285,7 @@ pub fn net(rx: std::sync::Arc<Mutex<Receiver<Net>>>) {
                 let image = e.scope(|| get(&e, &r, 6_000_000)).ok().and_then(|b| e.scope(|| shrink(&e, &b, 720)));
                 ui(Event::NewsImage { slot, url, image });
             }
+            Ok(Net::Measure(n)) => ui(Event::Probe(measure(&e, n))),
             Ok(Net::Update { full, sade }) => {
                 let s = e.scope(|| update(&e, full, sade));
                 ui(Event::Update(s.unwrap_or_else(|x| {
@@ -559,7 +562,7 @@ fn fetch_on(e: &Env, r: &Req, max: usize, via: Option<Obj>) -> Result<Vec<u8>, S
     e.call(U, c, "setConnectTimeout", "(I)V", &[i(12_000)]);
     e.call(U, c, "setReadTimeout", "(I)V", &[i(if r.post.is_some() { 60_000 } else { 20_000 })]);
     let head = |k: &str, v: &str| e.call(U, c, "setRequestProperty", "(Ljava/lang/String;Ljava/lang/String;)V", &[l(e.str(k)), l(e.str(v))]);
-    head("User-Agent", "WinKaroid/4.3 com.rumer.winkaroid");
+    head("User-Agent", "WinKaroid/4.4 com.rumer.winkaroid");
     for (k, v) in &r.head {
         head(k, v);
     }
@@ -639,6 +642,58 @@ pub fn paste() {
         // Pano boşsa da haber verilir: yedek bekleyen sayfa sonuçsuz kalmasın.
         ui(Event::Paste(go().unwrap_or_default()));
     });
+}
+
+/// WinKaroid'in kullandığı işlemci süresi (ms)
+fn cpu_ms() -> u64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut t) };
+    t.tv_sec as u64 * 1000 + t.tv_nsec as u64 / 1_000_000
+}
+fn folder_kb(p: &std::path::Path) -> u64 {
+    let Ok(d) = std::fs::read_dir(p) else { return 0 };
+    d.flatten().map(|f| match std::fs::metadata(f.path()) {
+        Ok(m) if m.is_dir() => folder_kb(&f.path()),
+        Ok(m) => m.len().div_ceil(1024),
+        _ => 0,
+    }).sum()
+}
+/// "Ölçümü başlat": `secs` saniye boyunca yalnız ölçer, çizime karışmaz.
+fn measure(e: &Env, secs: u32) -> Probe {
+    const B: &str = "android/os/BatteryManager";
+    const M: &str = "android/os/Debug$MemoryInfo";
+    let (cpu, at) = (cpu_ms(), std::time::Instant::now());
+    let mut v: Vec<u32> = vec![];
+    while at.elapsed().as_secs() < secs as u64 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        // BATTERY_PROPERTY_CURRENT_NOW: mikroamper olmalı, bazı telefonlar miliamper verir; işareti de değişir.
+        let now = e.scope(|| service(e, "batterymanager").and_then(|b| e.int(B, b, "getIntProperty", "(I)I", &[i(2)])));
+        if let Some(x) = now.filter(|x| *x != 0 && *x != i32::MIN) {
+            let x = x.unsigned_abs();
+            v.push(if x > 20_000 { x / 1000 } else { x });
+        }
+    }
+    let mut p = Probe { cpu: cpu_ms() - cpu, wall: at.elapsed().as_millis() as u64, ..Probe::default() };
+    if !v.is_empty() {
+        p.ma = v.iter().sum::<u32>() / v.len() as u32;
+    }
+    e.scope(|| {
+        let m = e.new(M, "()V", &[])?;
+        e.call_static("android/os/Debug", "getMemoryInfo", "(Landroid/os/Debug$MemoryInfo;)V", &[l(m)]);
+        p.ram = e.int(M, m, "getTotalPss", "()I", &[])?.max(0) as u64;
+        let g = e.text(M, m, "getMemoryStat", "(Ljava/lang/String;)Ljava/lang/String;", &[l(e.str("summary.graphics"))])?;
+        p.gpu = g.trim().parse().unwrap_or(0);
+        Some(())
+    });
+    let src = e.scope(|| {
+        let a = e.obj(CTX, context(), "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;", &[])?;
+        e.string(e.field_obj("android/content/pm/ApplicationInfo", a, "sourceDir", "Ljava/lang/String;")?)
+    });
+    p.app = src.and_then(|s| std::fs::metadata(s).ok()).map_or(0, |m| m.len().div_ceil(1024));
+    if let Some(d) = store::DIR.get() {
+        p.data = folder_kb(std::path::Path::new(d));
+    }
+    p
 }
 
 pub fn copy(s: String) {
@@ -1281,6 +1336,7 @@ fn phone(e: &Env) {
         p.battery = e.int(B, b, "getIntProperty", "(I)I", &[i(4)]).unwrap_or(0).clamp(0, 100) as u8;
         p.charging = e.bool(B, b, "isCharging", "()Z", &[]);
     }
+    p.saver = service(e, "power").is_some_and(|m| e.bool("android/os/PowerManager", m, "isPowerSaveMode", "()Z", &[]));
     p.wifi = service(e, "wifi").and_then(|w| {
         let sig = "()Landroid/net/wifi/WifiInfo;";
         let x = e.obj("android/net/wifi/WifiManager", w, "getConnectionInfo", sig, &[])?;

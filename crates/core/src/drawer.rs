@@ -374,6 +374,17 @@ fn update_note(a: &App, cv: &mut Canvas, t: &Theme) {
 
 /// Telefon WinKaroid'in internetini kapattıysa ana sayfada ve akışta görünen uyarı
 pub(crate) fn banner(a: &App, cv: &mut Canvas, t: &Theme) {
+    if let Some((k, ..)) = a.lab.on {
+        // Yazı sabittir: sayaç çizmek ölçümü bozardı.
+        let s = a.s;
+        let r = Rect::new(12.0 * s, a.h - a.bottom - 78.0 * s, a.w - 24.0 * s, 66.0 * s);
+        cv.tile(r, 12.0 * s, t.fg, None);
+        cv.icon(ic::SPEED, r.x + 30.0 * s, r.cy(), 28.0 * s, t.acc);
+        let what = if k == 0 { l("Ölçülüyor 1/2: bütün efektler açık", "Measuring 1/2: every effect on") } else { l("Ölçülüyor 2/2: tasarruf modu", "Measuring 2/2: battery saver") };
+        cv.text_fit(what, r.x + 56.0 * s, r.y + 28.0 * s, Bold, 15.5 * s, t.bg, r.w - 68.0 * s);
+        cv.text_fit(l("Yaklaşık 45 sn sürer. Dokunursan durur.", "Takes about 45 s. Touching stops it."), r.x + 56.0 * s, r.y + 50.0 * s, Light, 14.0 * s, t.bg, r.w - 68.0 * s);
+        return;
+    }
     if !a.cut_off() && a.edit.is_none() && a.page.abs() < 0.3 && a.stack.is_empty() {
         update_note(a, cv, t);
     }

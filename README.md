@@ -1,47 +1,97 @@
-# WinKaroid
+<p align="center">
+  <a href="https://github.com/benmeric/winkaroid/releases/latest"><img src="docs/cover.png" alt="WinKaroid: live tiles are back" width="100%"></a>
+</p>
 
-English · **[Türkçe](README.tr.md)**
+<h1 align="center">WinKaroid</h1>
 
-A fast, live tile home screen for Android, written in Rust. **Free, no ads, no locked features, open source (GPL-3.0).**
-The app speaks English and Turkish. It runs on Android 8.0 and later, on 64 and 32 bit ARM phones.
+<p align="center"><b>The live tile home screen, on your Android phone.</b></p>
 
-**[Download the latest version](https://github.com/benmeric/winkaroid/releases/latest)**
+<p align="center">
+  <a href="https://github.com/benmeric/winkaroid/releases/latest"><b>Download</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="https://github.com/benmeric/winkaroid/releases">What's new</a> ·
+  <a href="https://github.com/benmeric/winkaroid/issues">Report an issue</a> ·
+  <a href="README.tr.md">Türkçe</a>
+</p>
 
-![Home screen and the left page](docs/ana-sayfa.jpg)
-![App list, tile editor and the about page](docs/menu-ve-ayarlar.jpg)
+I loved the tiles of Windows Phone but could not give up Android, so I put the two together. WinKaroid is a complete
+home screen written in Rust: tiles that turn and show what is going on, an app list a swipe away, and a look you can
+change down to a single tile. The whole app is about 4 MB. No ads, no account, nothing locked.
 
-*Screenshots are rendered on a computer with sample data.*
+<p align="center"><img src="docs/demo.webp" alt="Tiles turning, themes changing, the app list and the left page" width="300"></p>
 
-## Features
-- Live tiles you can move, resize, colour and group into folders
-- Many built-in widgets: weather, clocks, calendar, battery, rates, to-do lists and more
-- Widgets from your other apps, as they are or matched to your theme
-- An app list with several styles, sorting, groups and an alphabet strip
-- A page on the left with search, weather, tasks and news
-- Ready-made themes and layouts, multicolour schemes, backgrounds and effects, plus three slots for your own themes
-- Backup and restore of the whole setup as text
+| | |
+|---|---|
+| **Size** | about 4 MB |
+| **Runs on** | Android 8.0 and later, 64 and 32 bit ARM |
+| **Speaks** | English and Turkish |
+| **Price** | free, every feature included |
+| **Code** | Rust, open source under GPL-3.0 |
+
+## Tiles that live
+
+<img src="docs/tiles.jpg" alt="Four home screens in different themes" width="100%">
+
+Move, resize and colour any tile, or drop one on another to make a folder. Clocks, weather, calendar, battery, to-do
+lists and dozens more are built in, and widgets from your other apps fit in the same grid.
+
+## Everything one swipe away
+
+<img src="docs/pages.jpg" alt="The left page, the app list and quick actions" width="100%">
+
+- **Swipe right** for search, weather, tasks, rates and news.
+- **Swipe left** for every app, with groups and an alphabet strip.
+- **Quick actions** put the switches and your notifications on one page. Set it to open when you pull down, in *Settings > gestures*.
+
+## Make it yours
+
+<img src="docs/customise.jpg" alt="Tile editor, tile gallery and colour schemes" width="100%">
+
+Start from a ready-made theme or mix your own: colour schemes, backgrounds, effects, corner shapes, icon styles, bars and
+gestures. Keep three looks of your own, and copy your whole setup as text to back it up.
+
+## Easy on the battery
+
+<img src="docs/saver.jpg" alt="Battery saver settings" width="260" align="right">
+
+WinKaroid draws only when something moves. **Battery saver** goes further: tiles hold still, effects and background
+refreshes stop, and clocks hide their seconds. Turn it on with a tile, or let it start by itself when the charge is low.
+
+Frames drawn during one untouched minute on the home screen:
+
+| Mode | Frames |
+|---|---|
+| Every effect on | 2,951 |
+| Default settings | 1,997 |
+| Battery saver | 1 |
+
+*Counted with the real drawing code in a computer simulation at 60 Hz, starting five seconds after a touch.* To see
+processor, memory and current on your own phone, open *Settings > battery and speed > start measuring*.
+
+<br clear="right">
 
 ## Install
+
 1. Download `WinKaroid.apk` from [Releases](https://github.com/benmeric/winkaroid/releases/latest) and open it on the phone. Allow installing from this source if Android asks.
 2. Press the home button and choose **WinKaroid**. If the phone does not ask, look for *Default apps > Home app* in the phone's settings.
-3. For live tiles with your notifications, open WinKaroid's settings and turn on **notification access**.
-   Android 13 and later lock this for apps installed outside the store. If you see *Restricted setting* or *App was denied access*, open the phone's *Settings > Apps > WinKaroid*, tap the three dots and choose **Allow restricted settings**, then try again.
-4. If the phone closes WinKaroid in the background, turn off battery restrictions for it.
+3. To see notifications on tiles, turn on **notification access** in WinKaroid's settings.
 
-## Updates
-When a new version is out, a note appears on the home screen. **Settings > about > update now** downloads it from this
-repository, and Android asks you to confirm. Your settings and layout stay. You can turn the check off on the same page.
+<details>
+<summary><b>Android says "Restricted setting" or "App was denied access"</b></summary>
 
-## How to use it
-| Do this | To |
-|---|---|
-| Hold a tile | move, resize, edit or remove it |
-| Drop a tile on the middle of another | make a folder |
-| Swipe left | open the app list |
-| Hold an app in the list | pin, group, hide or uninstall it |
-| Swipe right | open search, weather and news |
-| Pull down at the top of the home screen | open the notification shade |
-| Settings > add a tile | see every widget |
+Android 13 and later lock notification access for apps installed outside the store. Open the phone's
+*Settings > Apps > WinKaroid*, tap the three dots at the top, choose **Allow restricted settings**, then try again.
+
+</details>
+<details>
+<summary><b>The phone closes WinKaroid in the background</b></summary>
+
+Turn off battery restrictions for WinKaroid in the phone's app settings.
+
+</details>
+
+New versions announce themselves on the home screen. **Settings > about > update now** downloads from this repository,
+and Android asks you to confirm. Your layout stays.
 
 ## Privacy
 There is no account, no tracking and no WinKaroid server. The contents of your notifications never leave the phone.
@@ -56,30 +106,45 @@ Data comes straight from these public sources, and only for the features you use
 - Updates: `api.github.com` about every 12 hours, and a download from `github.com` only when you ask for it. The about page also reads the donation link from `raw.githubusercontent.com`.
 - AI: only if you enter **your own** API key and ask something. The key is kept in WinKaroid's private folder on the phone and is sent only to the service you chose. This repository and the APK contain no API keys.
 
-## Build
+## Build from source
+
 No Android SDK, NDK, Gradle or Java is needed:
 
-    rustup target add aarch64-linux-android armv7-linux-androideabi
-    cargo run --release -p karo-pack
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi
+cargo run --release -p karo-pack
+```
 
-The first build creates your own signing key in the `anahtar/` folder. Keep it safe and never share it: Android only
-installs an update that is signed with the same key. For the same reason, your own build will not install over the APK from
-this page. If you fork the project, change `REPO` in `crates/core/src/update.rs`.
+The first build creates your own signing key in `anahtar/`. Keep it safe and never share it: Android only installs an
+update signed with the same key. For the same reason, your own build will not install over the APK from this page. If you
+fork the project, change `REPO` in `crates/core/src/update.rs`.
 
-- `crates/core` layout, touch, animation and drawing, independent of the platform
-- `crates/gl` OpenGL ES 3 renderer
-- `crates/android` the activity and system services through JNI
-- `crates/pack` manifest, dex, signing and the APK
-- `crates/preview` screenshots and stress tests without a phone (Linux + Mesa)
-- `stubs` empty libraries used only for linking
+## What's in the repo
+
+```
+crates/core      layout, touch, animation and drawing; no platform code
+crates/gl        OpenGL ES 3 renderer
+crates/android   the activity and system services, through JNI
+crates/pack      writes the manifest, dex, signature and APK
+crates/preview   screenshots and stress tests without a phone (Linux + Mesa)
+stubs            empty libraries used only for linking
+```
 
 The code comments are in Turkish.
 
-## Problems and ideas
-Open an [issue](https://github.com/benmeric/winkaroid/issues). `adb logcat -s WinKaroid` shows the log.
+## Issues and ideas
+
+Found a bug, or miss something from Windows Phone? [Open an issue](https://github.com/benmeric/winkaroid/issues).
+`adb logcat -s WinKaroid` shows the log. Screenshots on this page use sample data.
 
 ## Licence
-© 2026 Meriç Yüzaklı. WinKaroid is licensed under [GPL-3.0](LICENSE). The font is Open Sans (OFL 1.1) and the icons are
-Material Symbols (Apache 2.0); their licences are in `crates/core/assets`. Weather data by Open-Meteo.com (CC BY 4.0) and MET Norway.
 
-This is an independent project, not affiliated with Microsoft or Google. Windows and Android are trademarks of their owners.
+© 2026 Meriç Yüzaklı. WinKaroid is licensed under [GPL-3.0](LICENSE).
+
+| Bundled or used | Licence |
+|---|---|
+| Open Sans | OFL 1.1 |
+| Material Symbols | Apache 2.0 |
+| Weather by Open-Meteo.com and MET Norway | CC BY 4.0 |
+
+An independent project, not affiliated with Microsoft or Google. Windows and Android are trademarks of their owners.

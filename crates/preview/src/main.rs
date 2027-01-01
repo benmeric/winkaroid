@@ -833,7 +833,7 @@ fn main() {
         ("ornek.app0".to_string(), n(5, "Hafta sonu grubu", "Ece: Cumartesi 10'da iskelede buluşuyoruz")),
         ("com.android.server.telecom".to_string(), n(1, "Cevapsız arama", "Dayım")),
     ])));
-    s.app.event(Event::Phone(Phone { battery: 82, charging: true, wifi: Some(3), cell: Some(3) }));
+    s.app.event(Event::Phone(Phone { battery: 82, charging: true, wifi: Some(3), cell: Some(3), saver: false }));
     s.app.event(Event::Device(Device { disk: (23_400, 118_000), ram: (1_420, 3_700), uptime: 183_000, volume: (9, 15), alarm: Some(s.clock().epoch_ms + 5 * 3_600_000), torch: false }));
     s.app.event(Event::Notifs(HashMap::new()));
     s.run(0.12);
@@ -845,6 +845,12 @@ fn main() {
     }
     if std::env::args().nth(2).as_deref() == Some("dongu") {
         return life(&mut s);
+    }
+    if std::env::args().nth(2).as_deref() == Some("afis") {
+        return posters(&mut s);
+    }
+    if std::env::args().nth(2).as_deref() == Some("tasarruf") {
+        return saver44(&mut s);
     }
     if std::env::args().nth(2).as_deref() == Some("stil") {
         return style43(&mut s);
@@ -1200,16 +1206,40 @@ fn showcase(s: &mut Sim) {
         ("com.android.mms".to_string(), n(2, "Emma", "Are you coming for dinner tonight?")),
         ("ornek.app0".to_string(), n(5, "Weekend group", "Leo: Meet at the pier at ten")),
     ])));
-    s.setting(Set::Layout(4));
-    s.run(1.5);
-    s.shot("a1-home");
-    s.setting(Set::Layout(0));
+    s.app.event(Event::Phone(Phone { battery: 82, wifi: Some(3), cell: Some(3), ..Phone::default() }));
     s.setting(Set::Pick(app::Pick::Ground, 5));
-    s.run(4.0);
-    s.shot("a2-home");
-    s.app.start.to(900.0);
-    s.run(1.5);
-    s.shot("a3-home");
+    for lay in [0u8, 4] {
+        s.setting(Set::Layout(lay));
+        for (k, th) in [0usize, 9, 10, 11, 12, 13].into_iter().enumerate() {
+            s.setting(Set::Theme(th));
+            s.app.start.to(0.0);
+            s.run(1.3);
+            s.shot(&format!("h{lay}-{k}"));
+        }
+    }
+    s.app.open(Page::Look);
+    s.run(0.8);
+    s.app.set.to(1000.0);
+    s.run(0.8);
+    s.shot("k1-colours");
+    s.app.event(Event::Home);
+    s.setting(Set::Theme(9));
+    s.app.open(Page::Center);
+    s.run(0.5);
+    s.press(Set::More);
+    s.run(0.6);
+    s.shot("k2-quick");
+    s.press(Set::More);
+    s.app.event(Event::Home);
+    s.app.event(Event::Phone(Phone { battery: 19, wifi: Some(3), cell: Some(3), ..Phone::default() }));
+    s.app.open(Page::Power);
+    s.run(3.0);
+    s.shot("k3-saver");
+    s.app.event(Event::Phone(Phone { battery: 82, wifi: Some(3), cell: Some(3), ..Phone::default() }));
+    s.app.event(Event::Home);
+    s.setting(Set::Theme(0));
+    s.setting(Set::Layout(0));
+    s.run(3.0);
     s.app.event(Event::Home);
     s.run(1.0);
     s.log.clear();
@@ -1252,6 +1282,32 @@ fn showcase(s: &mut Sim) {
     s.app.open(Page::About);
     s.run(0.8);
     s.shot("d3-about");
+    // Hareketli tanıtım: saniyede 20 kare
+    s.app.event(Event::Home);
+    s.run(3.0);
+    let mut f = 0;
+    let mut roll = |s: &mut Sim, n: usize| {
+        for _ in 0..n {
+            s.run(0.049);
+            s.shot(&format!("v{f:03}"));
+            f += 1;
+        }
+    };
+    roll(s, 34);
+    for th in [9usize, 10, 11] {
+        s.app.tap(Hit::Set(Set::Theme(th)));
+        roll(s, 18);
+    }
+    s.app.page_to = 1.0;
+    roll(s, 24);
+    s.app.page_to = 0.0;
+    roll(s, 14);
+    s.app.page_to = -1.0;
+    roll(s, 26);
+    s.app.page_to = 0.0;
+    roll(s, 14);
+    s.app.tap(Hit::Set(Set::Theme(0)));
+    roll(s, 14);
 }
 
 /// 4.3: renk düzenleri, kendi temaların, alt ve üst çubuk, yedek
@@ -1354,4 +1410,157 @@ fn style43(s: &mut Sim) {
     s.app.cfg.dim = 0.7;
     s.run(1.0);
     s.shot("s9-kararan-foto");
+}
+
+/// Tanıtım görselleri için dolu ana sayfalar (uydurma verilerle)
+fn posters(s: &mut Sim) {
+    use app::Pick;
+    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false }));
+    s.app.city = Some(("İstanbul".into(), 41.0, 29.0));
+    s.app.event(Event::Http { tag: 0, body: Ok(weather(61)) });
+    s.app.event(Event::Photos(vec![picture(768, 500, 1.0), picture(600, 768, 2.0), picture(700, 700, 3.0)]));
+    let n = |c, t: &str, x: &str| Notif { count: c, title: t.into(), text: x.into(), when: c as i64, media: false };
+    s.app.event(Event::Notifs(HashMap::from([("com.android.mms".to_string(), n(2, "Elif", "Akşam yemeğe geliyor musun?")), ("ornek.app0".to_string(), n(5, "Hafta sonu", "Buluşma saat onda"))])));
+    for lay in [4u8, 0] {
+        s.setting(Set::Layout(lay));
+        s.setting(Set::Pick(Pick::Ground, 5));
+        for (k, theme) in [0usize, 9, 10, 11, 12, 13, 6].into_iter().enumerate() {
+            s.setting(Set::Theme(theme));
+            s.app.start.to(0.0);
+            s.run(1.3);
+            s.shot(&format!("p{lay}-{k}"));
+        }
+        s.setting(Set::Theme(0));
+    }
+}
+
+/// Telefondaki döngüyü taklit eder: yalnız gerektiğinde çizer. (kare, toplam işlemci süresi sn)
+fn live(s: &mut Sim, secs: f64) -> (u32, f64) {
+    let end = s.t + secs;
+    let (mut n, mut cpu) = (0, 0.0);
+    while s.t < end {
+        let b = std::time::Instant::now();
+        let moving = s.app.frame(s.t, s.clock(), &mut s.cv);
+        cpu += b.elapsed().as_secs_f64();
+        n += 1;
+        for a in s.app.actions.drain(..) {
+            if !matches!(a, Action::Save(..) | Action::Haptic) {
+                s.log.push(a);
+            }
+        }
+        s.t += if moving { if s.app.calm() { 1.0 / 30.0 } else { 1.0 / 60.0 } } else { s.app.idle().max(1.0 / 60.0) };
+    }
+    (n, cpu)
+}
+
+/// 4.4: tasarruf modu, hızlı düğmeler, ölçüm
+fn saver44(s: &mut Sim) {
+    use app::{Pick, Flag};
+    use karo_core::power::{Probe, Why};
+    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false }));
+    s.app.city = Some(("İstanbul".into(), 41.0, 29.0));
+    s.app.event(Event::Http { tag: 0, body: Ok(weather(61)) });
+    s.app.event(Event::Photos(vec![picture(768, 500, 1.0), picture(600, 768, 2.0), picture(700, 700, 3.0)]));
+    let n = |c, t: &str, x: &str| Notif { count: c, title: t.into(), text: x.into(), when: c as i64, media: false };
+    s.app.event(Event::Notifs(HashMap::from([("com.android.mms".to_string(), n(2, "Elif", "Akşam yemeğe geliyor musun?")), ("ornek.app0".to_string(), n(5, "Hafta sonu", "Buluşma saat onda"))])));
+    let full = Phone { battery: 64, wifi: Some(3), cell: Some(3), ..Phone::default() };
+    s.app.event(Event::Phone(full));
+    s.setting(Set::Layout(4));
+    s.setting(Set::Theme(9));
+    s.app.cfg.bg = 0;
+    (s.app.cfg.fx, s.app.cfg.app_fx, s.app.cfg.tempo, s.app.cfg.motion) = (1, 2, 2, 2);
+    s.run(1.5);
+    assert_eq!(s.app.eco(), Why::Off);
+    let cfg = s.app.cfg.clone();
+
+    // Aynı bir dakika: bütün efektler, olağan, tasarruf
+    let mut line = vec![];
+    for (name, eco, fx) in [("bütün efektler", false, true), ("varsayılan", false, false), ("tasarruf", true, false)] {
+        s.app.cfg = karo_core::settings::Settings::default();
+        if fx {
+            s.app.cfg = cfg.clone();
+        }
+        s.app.cfg.eco = eco;
+        s.app.event(Event::Home);
+        s.run(3.0);
+        // Dokunulmuş gibi başlat
+        s.swipe((500.0, 1200.0), (500.0, 1190.0), 0.05, true);
+        let first = live(s, 5.0);
+        let (k, cpu) = live(s, 60.0);
+        println!("  ilk 5 sn: {} kare, sonraki uyanış {:.2}", first.0, s.app.idle());
+        line.push(k);
+        println!("ÖLÇÜM {name}: dakikada {k} kare, işlemci {:.0} ms/dk, kare başı {:.2} ms", cpu * 1000.0, cpu * 1000.0 / k as f64);
+    }
+    assert!(line[2] <= 12, "tasarrufta uyumalı: {line:?}");
+
+    s.app.cfg = cfg.clone();
+    s.run(0.5);
+    s.shot("e0-efektli");
+    // Şarj azalınca kendiliğinden
+    s.app.event(Event::Phone(Phone { battery: 19, ..full }));
+    assert_eq!(s.app.eco(), Why::Low);
+    s.run(0.6);
+    s.shot("e1-sarj-az");
+    assert_eq!(s.app.cfg, cfg, "ayarlar değişmez");
+    s.app.open(Page::Power);
+    s.run(0.8);
+    s.shot("e2-ayar");
+    // Elle kapatılınca şarj düşükken geri açılmaz
+    s.press(Set::Eco);
+    assert_eq!(s.app.eco(), Why::Off);
+    s.app.event(Event::Phone(Phone { battery: 18, ..full }));
+    assert_eq!(s.app.eco(), Why::Off);
+    s.app.event(Event::Phone(Phone { battery: 18, charging: true, ..full }));
+    s.app.event(Event::Phone(Phone { battery: 18, ..full }));
+    assert_eq!(s.app.eco(), Why::Low);
+    s.app.event(Event::Phone(full));
+    assert_eq!(s.app.eco(), Why::Off);
+    s.app.event(Event::Phone(Phone { saver: true, ..full }));
+    assert_eq!(s.app.eco(), Why::Android);
+    s.app.event(Event::Phone(full));
+
+    // Ölçüm: iki bölüm, sonra sonuç sayfası
+    s.log.clear();
+    s.press(Set::Lab);
+    let _ = live(s, 4.0);
+    s.shot("e3-olculuyor");
+    assert_eq!(s.log.iter().filter(|a| matches!(a, Action::Measure(20))).count(), 1);
+    let _ = live(s, 19.0);
+    s.app.event(Event::Probe(Probe { cpu: 5200, wall: 20000, ram: 148_000, gpu: 61_000, ma: 412, app: 4250, data: 900 }));
+    let _ = live(s, 4.0);
+    s.shot("e4-olculuyor2");
+    assert_eq!(s.log.iter().filter(|a| matches!(a, Action::Measure(20))).count(), 2);
+    let _ = live(s, 19.0);
+    s.app.event(Event::Probe(Probe { cpu: 60, wall: 20000, ram: 146_000, gpu: 61_000, ma: 268, app: 4250, data: 900 }));
+    s.run(0.8);
+    assert_eq!(s.app.shown, Page::Power);
+    let r = s.app.lab.rows;
+    println!("ölçüm sayfası kareleri: {:?}", r.map(|x| x.unwrap().frames));
+    s.app.set.to(900.0);
+    s.run(0.8);
+    s.shot("e5-sonuc");
+    assert_eq!(s.app.cfg, cfg);
+    // Dokununca yarıda kalır
+    s.press(Set::Lab);
+    let _ = live(s, 1.0);
+    s.swipe((500.0, 1200.0), (500.0, 1100.0), 0.1, true);
+    assert!(s.app.lab.on.is_none());
+
+    s.app.event(Event::Home);
+    s.run(0.6);
+    s.setting(Set::Pick(Pick::Pull, 8));
+    s.app.open(Page::Center);
+    s.run(0.8);
+    s.shot("e6-hizli");
+    s.press(Set::More);
+    s.run(0.5);
+    s.press(Set::Quick(0));
+    s.run(0.5);
+    s.shot("e7-hizli-hepsi");
+    s.log.clear();
+    s.press(Set::Notif(0));
+    assert!(s.log.iter().any(|a| matches!(a, Action::Launch(_))), "bildirim uygulamasını açar");
+    s.setting(Set::Flag(Flag::Eco));
+    s.app.event(Event::Home);
+    s.run(1.0);
 }

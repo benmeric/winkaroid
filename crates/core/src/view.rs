@@ -233,6 +233,10 @@ fn status_bar(a: &App, cv: &mut Canvas, t: &Theme) {
         } else {
             x = b.x - 4.0 * s;
         }
+        if a.saving() {
+            cv.icon(ic::ENERGY_SAVINGS_LEAF, x - 9.0 * s, y, 14.0 * s, Color::hex(0x49b35b));
+            x -= 15.0 * s;
+        }
         if p.charging {
             cv.icon(ic::BOLT, x - 9.0 * s, y, 13.0 * s, t.fg);
         }

@@ -1,11 +1,40 @@
-# WinKaroid
+<p align="center">
+  <a href="https://github.com/benmeric/winkaroid/releases/latest"><img src="docs/cover.png" alt="WinKaroid" width="100%"></a>
+</p>
 
-**[English](README.md)** · Türkçe
+<h1 align="center">WinKaroid</h1>
 
-Rust ile yazılmış, canlı kutucuklu, hızlı bir Android ana ekranı. **Ücretsiz, reklamsız ve açık kaynak (GPL-3.0).**
-Uygulama Türkçe ve İngilizcedir. Android 8.0 ve üstü, 64 ve 32 bit ARM telefonlarda çalışır.
+<p align="center"><b>Canlı karolu ana ekran, Android telefonunda.</b></p>
 
-**[Son sürümü indir](https://github.com/benmeric/winkaroid/releases/latest)** · [Ekran görüntüleri](README.md)
+<p align="center">
+  <a href="https://github.com/benmeric/winkaroid/releases/latest"><b>İndir</b></a> ·
+  <a href="#kurulum">Kurulum</a> ·
+  <a href="https://github.com/benmeric/winkaroid/releases">Yenilikler</a> ·
+  <a href="https://github.com/benmeric/winkaroid/issues">Sorun bildir</a> ·
+  <a href="README.md">English</a>
+</p>
+
+Windows Phone'un karolarını çok seviyordum ama Android'den de vazgeçemiyordum, ikisini birleştirdim. WinKaroid, Rust ile yazılmış bir
+ana ekran: dönen ve olan biteni gösteren karolar, bir kaydırma uzakta uygulama listesi ve tek karoya kadar değiştirilebilen
+bir görünüm. Uygulamanın tamamı yaklaşık 4 MB. Reklam yok, hesap yok, kilitli özellik yok.
+
+<p align="center"><img src="docs/demo.webp" alt="Dönen karolar, değişen temalar, uygulama listesi ve sol sayfa" width="300"></p>
+
+<img src="docs/tiles.jpg" alt="Farklı temalarda dört ana ekran" width="100%">
+<img src="docs/customise.jpg" alt="Karo düzenleme, galeri ve renk düzenleri" width="100%">
+
+## Pil
+WinKaroid yalnız bir şey hareket ederken çizer. **Tasarruf modunda** karolar durur, efektler ve arka plan yenilemeleri kapanır, saatlerde
+saniye gizlenir. Bir kutuyla açılır ya da şarj azalınca kendiliğinden başlar. Dokunulmayan bir dakikada çizilen kare sayısı:
+
+| Durum | Kare |
+|---|---|
+| Bütün efektler açık | 2.951 |
+| Varsayılan ayarlar | 1.997 |
+| Tasarruf modu | 1 |
+
+*Gerçek çizim koduyla, bilgisayarda 60 Hz benzetimle, dokunuştan beş saniye sonra sayıldı.* Kendi telefonundaki işlemci, RAM ve akım için:
+*Ayarlar > pil ve performans > ölçümü başlat*.
 
 ## Kurulum
 1. `WinKaroid.apk` dosyasını telefona atın ve açın ("bilinmeyen kaynaklara" izin verin).
@@ -26,7 +55,7 @@ her şeyi metin olarak yedekleme (ayarlar > hazır düzenler > yedek).
 ## Kullanım
 | Hareket | Sonuç |
 |---|---|
-| Ayarlar > kutu ekle | Widget galerisi (87 kutu ve diğer uygulamaların widget'ları) |
+| Ayarlar > kutu ekle | Widget galerisi (onlarca kutu ve diğer uygulamaların widget'ları) |
 | Kutuya basılı tut | Taşı, boyutlandır, kaldır; kalem ile adını, rengini, uygulamasını değiştir |
 | Kutuyu başka birinin ortasına bırak | Klasör |
 | Sola kaydır | Uygulama menüsü; sağ üstteki iki düğme sırayı ve tarzı değiştirir |

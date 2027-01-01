@@ -82,6 +82,7 @@ widgets! {
     Counter "sayac" 2 Medium EXPOSURE_PLUS_1 "Sayaç" "Counter";
     Water "su" 2 Medium LOCAL_DRINK "Su takibi" "Water tracker";
     Habit "aliskanlik" 2 Wide CHECK "Alışkanlık zinciri" "Habit streak";
+    Eco "tasarruf" 2 Small ENERGY_SAVINGS_LEAF "Tasarruf modu" "Battery saver";
     Torch "fener" 2 Small FLASHLIGHT_ON "Fener" "Torch";
     Rates "doviz" 2 Medium CURRENCY_EXCHANGE "Döviz kurları" "Exchange rates";
 
@@ -334,6 +335,10 @@ pub fn ticking(w: W, t: &Tile) -> bool {
         _ => false,
     }
 }
+/// Saniyesi tasarruf modunda gösterilmeyen saatler
+pub fn clockwork(w: W) -> bool {
+    matches!(w, W::Digital | W::Analog | W::Binary | W::Prayer | W::PrayerLeft)
+}
 /// Kesintisiz canlandırma isteyen kutucuk (nefes, refleks bekleyişi)
 pub fn busy(w: W, t: &Tile) -> bool {
     matches!(w, W::Breath | W::Reflex) && t.data.starts_with("r,")
@@ -488,6 +493,7 @@ fn brief(a: &App, w: W, t: &Tile) -> (char, String, String) {
         W::Counter => (w.icon(), d.first().copied().unwrap_or(0).to_string(), s(w.name())),
         W::Water => (w.icon(), format!("{}/8", today(a, &d)), s(l("bardak", "glasses"))),
         W::Habit => (w.icon(), streak(a, &d).to_string(), s(l("gün üst üste", "day streak"))),
+        W::Eco => (w.icon(), String::new(), s(if a.saving() { l("Tasarruf açık", "Saver on") } else { l("Tasarruf", "Saver") })),
         W::Torch => (w.icon(), String::new(), if a.device.torch { s(l("Açık", "On")) } else { s(l("Fener", "Torch")) }),
         W::Rates => match a.rates.as_ref().and_then(|r| r.rate("USD", "TRY")) {
             Some(v) => (w.icon(), format!("{v:.2}"), s("USD/TRY")),
@@ -756,7 +762,7 @@ fn full(q: &Q, cv: &mut Canvas, w: W) {
             let z = if large { 92.0 } else if wd > 250.0 { 96.0 } else { 58.0 };
             let y = if large { cy } else { z + 6.0 };
             let used = q.txt(cv, &s, 10.0, y, z, false);
-            if wd > 330.0 {
+            if wd > 330.0 && !a.saving() {
                 q.txt(cv, &format!("{:02}", c.sec), 16.0 + used, y, z * 0.34, false);
             }
             q.txt(cv, tr::day(c.wday), 11.0, h - 33.0, 17.0, true);
@@ -780,7 +786,7 @@ fn full(q: &Q, cv: &mut Canvas, w: W) {
         W::Binary => {
             let v = [c.hour / 10, c.hour % 10, c.min / 10, c.min % 10, c.sec / 10, c.sec % 10];
             let (sx, sy) = (wd / 7.0, (h - 30.0) / 4.4);
-            for (i, n) in v.iter().enumerate() {
+            for (i, n) in v.iter().enumerate().take(if a.saving() { 4 } else { 6 }) {
                 for b in 0..4 {
                     let (px, py) = q.p(sx * (i as f32 + 1.0), h - 34.0 - b as f32 * sy);
                     let on = n >> b & 1 == 1;
@@ -1192,6 +1198,15 @@ fn full(q: &Q, cv: &mut Canvas, w: W) {
         W::ClockWeather | W::Panorama | W::FlipClock | W::StackClock | W::PhotoClock | W::DayLine | W::YearDots | W::TempCurve | W::RainBars | W::AirQ | W::BatteryGraph | W::Hub | W::Rhythm | W::Gold | W::OnThisDay | W::Trend => stats::full(q, cv, w),
         W::Prayer | W::PrayerLeft | W::Special | W::Games | W::Deals | W::Coins | W::Tube | W::Quake | W::Headline | W::Proverb => info::full(q, cv, w),
         W::Bubbles | W::Rain | W::Snow | W::Fish => scene(q, cv, w),
+        W::Eco => {
+            let on = a.saving();
+            if on {
+                let (px, py) = q.p(cx, 78.0);
+                cv.disc(px, py, 50.0 * q.u, q.ink.a(0.2));
+            }
+            q.icon(cv, w.icon(), cx, 78.0, if on { 66.0 } else { 78.0 });
+            q.foot(cv, if on { l("Tasarruf açık", "Saver on") } else { l("Tasarruf kapalı", "Saver off") });
+        }
         W::Torch => {
             q.icon(cv, w.icon(), cx, 78.0, 84.0);
             q.foot(cv, if a.device.torch { l("Açık", "On") } else { l("Kapalı", "Off") });
@@ -1333,7 +1348,9 @@ fn hands(q: &Q, cv: &mut Canvas, x: f32, y: f32, r: f32) {
     let hour = (c.hour % 12) as f32 + m / 60.0;
     cv.line(at(hour / 12.0 + 0.5, 0.1), at(hour / 12.0, 0.52), 6.0 * q.u, q.ink);
     cv.line(at(m / 60.0 + 0.5, 0.1), at(m / 60.0, 0.78), 4.0 * q.u, q.ink);
-    cv.line(at(s / 60.0 + 0.5, 0.16), at(s / 60.0, 0.86), 1.6 * q.u, Color::hex(0xffb13d));
+    if !q.a.saving() {
+        cv.line(at(s / 60.0 + 0.5, 0.16), at(s / 60.0, 0.86), 1.6 * q.u, Color::hex(0xffb13d));
+    }
     let p = q.p(x, y);
     cv.disc(p.0, p.1, 5.0 * q.u, q.ink);
 }
