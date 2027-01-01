@@ -11,7 +11,7 @@ use wasmi::{Caller, Config, Engine, Extern, Linker, Module, Store, StoreLimits, 
 pub const MINI: &str = "karo:u:";
 pub const SHOP: &str = "karo:magaza";
 /// Kit sürümü; daha yenisini isteyen uygulama kurulmaz.
-pub const API: u32 = 1;
+pub const API: u32 = 2;
 /// Mağaza paketlerinin imzasını doğrulayan açık anahtar (`anahtar/magaza.key` gizli olanıdır)
 const PUBLIC: [u8; 32] = *include_bytes!("../assets/magaza.pub");
 /// Bir çağrıda işletilebilecek adım: sonsuz döngü ana ekranı kilitlemesin
@@ -34,6 +34,8 @@ pub struct Card {
     pub color: Color,
     pub icon: String,
     pub api: u32,
+    /// Mağazadaki ekran görüntüsü sayısı
+    pub shots: u8,
     /// Bayt
     pub size: u32,
 }
@@ -52,7 +54,7 @@ impl Card {
         let c = Card {
             id, ver: crate::update::version(&t("ver"))?, name: both(j, "name", 24), short: both(j, "short", 90), long: both(j, "long", 1200),
             news: both(j, "news", 400), by: t("by").chars().take(40).collect(), game: t("kind") == "game", web: yes("web"),
-            color: Color::hex(u32::from_str_radix(&t("color"), 16).unwrap_or(0x5a6773)), icon: t("icon"), api: n("api").max(1), size: n("size"),
+            color: Color::hex(u32::from_str_radix(&t("color"), 16).unwrap_or(0x5a6773)), icon: t("icon"), api: n("api").max(1), shots: n("shots").min(6) as u8, size: n("size"),
         };
         (!c.name[0].is_empty()).then_some(c)
     }
@@ -138,6 +140,10 @@ pub enum WebCmd {
     Find(String),
     Options(String),
     Download(String),
+    /// Sekmeye geç (yoksa aç), sekmeyi kapat
+    Tab(u32),
+    Close(u32),
+    Share(String),
 }
 /// Telefonun web motorundan gelen haber: kit'teki `Web` ile aynı sıra
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -153,6 +159,7 @@ enum Out {
     Open(String),
     Toast(String),
     Web(WebCmd),
+    Copy(String),
 }
 struct Host {
     /// Yalnız `wk_frame` sürerken geçerli tuval adresi, yoksa 0
@@ -227,6 +234,16 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
     l.func_wrap(M, "line", |mut c: C, x: f32, y: f32, a: f32, b: f32, t: f32, k: u32| {
         if let Some((cv, s)) = c.data_mut().cv() {
             cv.line((fin(x) * s, fin(y) * s), (fin(a) * s, fin(b) * s), fin(t).max(0.0) * s, rgba(k));
+        }
+    })?;
+    l.func_wrap(M, "poly", |mut c: C, p: u32, n: u32, k: u32| {
+        // Dışbükey çokgen: x, y çiftleri (f32)
+        let b = bytes(&c, p, n.min(128).saturating_mul(8));
+        if let Some((cv, s)) = c.data_mut().cv() {
+            let v: Vec<f32> = b.chunks_exact(4).map(|x| fin(f32::from_le_bytes([x[0], x[1], x[2], x[3]])) * s).collect();
+            if v.len() >= 6 {
+                cv.poly(&v.chunks_exact(2).map(|p| (p[0], p[1])).collect::<Vec<_>>(), rgba(k));
+            }
         }
     })?;
     l.func_wrap(M, "text", |mut c: C, p: u32, n: u32, x: f32, y: f32, z: f32, b: u32, k: u32, max: f32| -> f32 {
@@ -342,6 +359,12 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
             8 => WebCmd::Find(t),
             9 => WebCmd::Options(t),
             10 if t.starts_with("https://") => WebCmd::Download(t),
+            11 | 12 => {
+                let Ok(n) = t.parse() else { return };
+                if k == 11 { WebCmd::Tab(n) } else { WebCmd::Close(n) }
+            }
+            13 if t.starts_with("https://") => WebCmd::Share(t),
+            14 => return push(c, Out::Copy(t)),
             _ => return,
         };
         push(c, Out::Web(o))
@@ -573,6 +596,13 @@ impl App {
                     self.say(s);
                     again = true;
                 }
+                Out::Copy(s) => {
+                    if self.in_mini() {
+                        self.actions.push(Action::Copy(s));
+                        self.say(crate::tr::l("Kopyalandı", "Copied").into());
+                        again = true;
+                    }
+                }
                 Out::Web(WebCmd::Place(p)) => {
                     if let Some(r) = self.mini.get_mut() {
                         r.want = p;
@@ -631,11 +661,35 @@ pub fn shape(cv: &mut Canvas, icon: &str, cx: f32, cy: f32, size: f32, ink: Colo
     }
 }
 
-/// Mağaza simgesi: WinKaroid logolu alışveriş çantası
-pub fn bag(cv: &mut Canvas, cx: f32, cy: f32, size: f32, ink: Color, back: Color) {
-    shape(cv, "l 33 34 33 23 5.5;l 67 34 67 23 5.5;l 33 23 41 13 5.5;l 67 23 59 13 5.5;l 41 13 59 13 5.5;c 33 23 2.7;c 67 23 2.7;c 41 13 2.7;c 59 13 2.7;p 14 32 75 32 86 43 90 92 10 92", cx, cy, size, ink, back);
+/// WinKaroid'in renkleri: iki kutu ve yarım baş
+pub const BRAND: [Color; 3] = [Color(0x1b, 0x8c, 0xf0, 255), Color(0x00, 0xb4, 0xf0, 255), Color(0x2f, 0xc4, 0x6c, 255)];
+
+/// Mağaza simgesi: kemer saplı alışveriş çantası, üstünde WinKaroid logosu
+pub fn bag(cv: &mut Canvas, cx: f32, cy: f32, size: f32, ink: Color, logo: [Color; 3]) {
     let k = size / 100.0;
-    crate::view::logo(cv, cx, cy + 14.0 * k, 19.0 * k, [back; 3]);
+    let at = |x: f32, y: f32| (cx + (x - 50.0) * k, cy + (y - 50.0) * k);
+    // Sap: iki ayak ve yarım daire
+    let arc = |r: f32, back: bool| (0..=24).map(move |i| (if back { 24 - i } else { i }) as f32 / 24.0 * std::f32::consts::PI).map(move |a| (50.0 - r * a.cos(), 27.0 - r * a.sin()));
+    let out: Vec<_> = arc(19.0, false).collect();
+    let inn: Vec<_> = arc(13.0, false).collect();
+    for i in 0..24 {
+        cv.poly(&[out[i], out[i + 1], inn[i + 1], inn[i]].map(|p| at(p.0, p.1)), ink);
+    }
+    for x in [31.0, 63.0] {
+        cv.poly(&[at(x, 26.8), at(x + 6.0, 26.8), at(x + 6.0, 33.0), at(x, 33.0)], ink);
+    }
+    // Gövde: üstü düz, altı yuvarlak köşeli
+    let (l, r, t, b) = (8.0, 92.0, 31.0, 96.0);
+    let mut v = vec![];
+    for (x, y, q, a0) in [(l, t, 3.0, 2), (r, t, 3.0, 3), (r, b, 11.0, 0), (l, b, 11.0, 1)] {
+        let (ox, oy) = (if x == l { x + q } else { x - q }, if y == t { y + q } else { y - q });
+        for i in 0..=8 {
+            let a = (a0 as f32 + i as f32 / 8.0) * std::f32::consts::FRAC_PI_2;
+            v.push(at(ox + q * a.cos(), oy + q * a.sin()));
+        }
+    }
+    cv.poly(&v, ink);
+    crate::view::logo(cv, cx, cy + 14.5 * k, 23.0 * k, logo);
 }
 
 #[cfg(test)]

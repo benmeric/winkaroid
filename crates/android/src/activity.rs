@@ -317,6 +317,9 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_Main_onActivityResult(
 ) {
     const OK: i32 = -1;
     let e = Env(env);
+    if request == crate::web::PICK_FILE {
+        return e.scope(|| crate::web::picked(&e, result, data));
+    }
     if matches!(request, crate::host::BIND | crate::host::CONFIGURE) {
         e.scope(|| crate::host::result(&e, request, result == OK));
         return;

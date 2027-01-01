@@ -41,7 +41,7 @@ fn key(root: &Path) -> KeyPair {
 pub fn build(root: &Path, cargo: &str) {
     let k = key(root);
     let mut apps: Vec<String> = std::fs::read_dir(root.join("apps")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
-    apps.sort_by_key(|a| (a != "silgi", a.clone()));
+    apps.sort_by_key(|a| (a != "kasif", a.clone()));
     let mut c = Command::new(cargo);
     // Derleyen bilgisayarın klasör adları pakete girmesin.
     let home = std::env::var("CARGO_HOME").unwrap_or_else(|_| format!("{}/.cargo", std::env::var("HOME").unwrap_or_default()));
@@ -59,7 +59,7 @@ pub fn build(root: &Path, cargo: &str) {
         let info = std::fs::read_to_string(root.join("apps").join(a).join("uygulama.json")).unwrap();
         let info: String = info.lines().map(str::trim).collect();
         let info = format!("{{\"size\":{},{}", code.len(), info.strip_prefix('{').expect("uygulama.json"));
-        assert!(info.contains(&format!("\"id\":\"{a}\"")), "kimlik klasör adıyla aynı olmalı");
+        assert!(info.contains(&format!("\"id\": \"{a}\"")), "kimlik klasör adıyla aynı olmalı");
         let body = format!("WKA1\n{info}\n{}", b64(&code));
         let pack = format!("{body}\n{}\n", b64(&k.sk.sign(&body, None)[..]));
         std::fs::write(out.join(format!("{a}.wka")), &pack).unwrap();

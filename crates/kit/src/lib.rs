@@ -27,6 +27,7 @@ mod sys {
         pub fn disc(x: f32, y: f32, r: f32, c: u32);
         pub fn ring(x: f32, y: f32, r: f32, t: f32, c: u32);
         pub fn line(x: f32, y: f32, x1: f32, y1: f32, t: f32, c: u32);
+        pub fn poly(p: *const [f32; 2], n: usize, c: u32);
         pub fn text(p: *const u8, n: usize, x: f32, y: f32, z: f32, bold: u32, c: u32, max: f32) -> f32;
         pub fn measure(p: *const u8, n: usize, z: f32, bold: u32) -> f32;
         pub fn para(p: *const u8, n: usize, x: f32, y: f32, z: f32, bold: u32, c: u32, max: f32, lines: u32) -> u32;
@@ -152,12 +153,26 @@ pub mod web {
     pub fn find(s: &str) {
         cmd(8, s)
     }
-    /// Seçenekler: her harf bir ayar. j: JavaScript, c: çerez, t: izleyici engelle, d: masaüstü görünümü, 1..5: yazı boyu
+    /// Seçenekler: her harf bir ayar. j: JavaScript, c: çerez, t: izleyici engelle, d: masaüstü görünümü, n: gece, 1..5: yazı boyu
     pub fn options(s: &str) {
         cmd(9, s)
     }
     pub fn download(url: &str) {
         cmd(10, url)
+    }
+    /// Sekmeye geçer, yoksa açar. Sonraki komutlar ve haberler bu sekmenindir.
+    pub fn tab(id: u32) {
+        cmd(11, &id.to_string())
+    }
+    pub fn close_tab(id: u32) {
+        cmd(12, &id.to_string())
+    }
+    /// Android'in paylaşma penceresi
+    pub fn share(s: &str) {
+        cmd(13, s)
+    }
+    pub fn copy(s: &str) {
+        cmd(14, s)
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -175,6 +190,8 @@ pub enum Web {
     Download(String),
     Failed(String),
     Found(u32),
+    /// Bağlantıya (`false`) ya da resme (`true`) basılı tutuldu
+    Held(bool, String),
 }
 
 /// Bir karelik çizim ve dokunma alanları
@@ -215,6 +232,10 @@ impl Ui {
     }
     pub fn line(&mut self, a: (f32, f32), b: (f32, f32), t: f32, c: Color) {
         unsafe { sys::line(a.0, a.1, b.0, b.1, t, c) }
+    }
+    /// Dışbükey çokgen, en çok 128 köşe
+    pub fn poly(&mut self, p: &[[f32; 2]], c: Color) {
+        unsafe { sys::poly(p.as_ptr(), p.len(), c) }
     }
     pub fn text(&mut self, s: &str, x: f32, y: f32, z: f32, bold: bool, c: Color, max: f32) -> f32 {
         unsafe { sys::text(s.as_ptr(), s.len(), x, y, z, bold as u32, c, max) }
@@ -335,7 +356,8 @@ impl<A: App> Shell<A> {
             6 => Web::Outside(s),
             7 => Web::Download(s),
             8 => Web::Failed(s),
-            _ => Web::Found(n),
+            9 => Web::Found(n),
+            _ => Web::Held(n > 0, s),
         });
     }
 }

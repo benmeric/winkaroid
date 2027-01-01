@@ -1168,6 +1168,10 @@ impl App {
         self.save();
     }
 
+    /// `preview` aracı için: kutuyu en alta ekler
+    pub fn place_for_test(&mut self, id: &str) {
+        self.place(id, Size::Medium);
+    }
     pub(crate) fn pin(&mut self, id: &str) {
         self.place(id, Size::Medium);
         self.save();
@@ -1377,7 +1381,7 @@ impl App {
             self.tidy();
             self.save();
             self.actions.push(Action::Save("magaza-karo", "1".into()));
-        } else if gone > 0 {
+        } else if gone > 0 || std::mem::take(&mut self.shop.cleaned) {
             self.drag = None;
             self.tidy();
             self.save();

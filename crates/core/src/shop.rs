@@ -3,12 +3,19 @@
 use super::*;
 use crate::weather::Json;
 use crate::app::{Action, AppInfo, Req, ShopAct};
-use crate::mini::{bag, open_pack, shape, Card, API, SHOP};
+use crate::canvas::Tex;
+use crate::mini::{bag, open_pack, shape, Card, API, BRAND, SHOP};
 use std::collections::HashMap;
 
 pub const NET_SHOP: u8 = 22;
 pub const NET_PACK: u8 = 23;
 const HOUR: i64 = 3_600_000;
+/// Mağazadan kaldırılanlar; 5.0'da kurulduysa güncellemeyle birlikte silinir.
+const RETIRED: [&str; 2] = ["silgi", "katla"];
+
+fn shot(c: &Card, k: u8) -> String {
+    format!("{}/{}-{}-{}.jpg", base(), c.id, l("tr", "en"), k + 1)
+}
 
 #[derive(Default)]
 pub struct Shop {
@@ -27,6 +34,8 @@ pub struct Shop {
     pub busy: Option<String>,
     pub err: String,
     due: i64,
+    /// Açılışta kaldırılan karoların yeri kapatılacak
+    pub cleaned: bool,
     /// Kaldırma düğmesine bir kez basıldı
     pub armed: bool,
 }
@@ -52,6 +61,21 @@ impl App {
         let some = |n: &str| read(n).filter(|s| !s.is_empty());
         self.shop.cards = some("katalog").and_then(|s| list(&s)).unwrap_or_default();
         for id in some("magaza").unwrap_or_default().split_whitespace() {
+            if RETIRED.contains(&id) {
+                for k in ["uyg", "veri"] {
+                    self.actions.push(Action::Save(file(k, id), String::new()));
+                }
+                let app = format!("{}{id}", crate::mini::MINI);
+                let n = self.tiles.len();
+                for t in self.tiles.iter_mut() {
+                    if let crate::grid::What::Folder { kids, .. } = &mut t.what {
+                        kids.retain(|k| k.app() != Some(app.as_str()));
+                    }
+                }
+                self.tiles.retain(|t| t.app() != Some(app.as_str()));
+                self.shop.cleaned |= n != self.tiles.len();
+                continue;
+            }
             let Some(p) = some(file("uyg", id)) else { continue };
             // Tanıtım satırı yeter; imza açılışta denetlenir.
             let Some(c) = p.lines().nth(1).and_then(Json::parse).as_ref().and_then(Card::parse).filter(|c| c.id == id) else { continue };
@@ -60,6 +84,10 @@ impl App {
             }
             self.shop.packs.insert(id.into(), p);
             self.shop.have.push(c);
+        }
+        if some("magaza").is_some_and(|s| s.split_whitespace().any(|x| RETIRED.contains(&x))) {
+            let s = self.shop.have.iter().map(|c| c.id.as_str()).collect::<Vec<_>>().join(" ");
+            self.actions.push(Action::Save("magaza", s));
         }
         if some("web").is_some() {
             self.web_left = true;
@@ -94,6 +122,11 @@ impl App {
         self.shop.wait = true;
         self.shop.err.clear();
         self.actions.push(Action::Http(Req { tag: NET_SHOP, url: format!("{}/catalog.json", base()), ..Req::default() }));
+    }
+    /// Açık olan uygulamanın ekran görüntülerini ister.
+    pub(crate) fn shop_shots(&mut self) {
+        let v = self.shop.cards.iter().find(|c| c.id == self.shop.pick).map(|c| (0..c.shots).map(|k| shot(c, k)).collect()).unwrap_or_default();
+        self.want_pictures(v);
     }
     pub(crate) fn shop_get(&mut self) {
         if self.shop.busy.is_some() {
@@ -181,7 +214,7 @@ impl App {
 // ---- çizim ---------------------------------------------------------------------------------
 
 pub(crate) fn tabs() -> [&'static str; 3] {
-    [l("uygulamalar", "apps"), l("oyunlar", "games"), l("yüklü", "installed")]
+    [l("öne çıkan", "featured"), l("uygulamalar", "apps"), l("yüklü", "installed")]
 }
 fn kb(n: u32) -> String {
     format!("{} KB", n.div_ceil(1024).max(1))
@@ -216,52 +249,56 @@ fn pivot(u: &mut Ui, cv: &mut Canvas, names: &[&str], sel: usize) {
 
 pub(super) fn draw(u: &mut Ui, cv: &mut Canvas) {
     let (a, t, s, m) = (u.a, u.t, u.s, u.m);
-    bag(cv, m + 10.0 * s, u.y + 24.0 * s, 26.0 * s, t.acc, t.bg);
-    cv.text(l("WINKAROID MAĞAZA", "WINKAROID STORE"), m + 30.0 * s, u.y + 30.0 * s, Bold, 14.0 * s, t.fg);
+    bag(cv, m + 13.0 * s, u.y + 21.0 * s, 32.0 * s, if a.cfg.dark { WHITE } else { t.fg }, if a.cfg.dark { BRAND } else { [t.bg; 3] });
+    cv.text(l("WINKAROID MAĞAZA", "WINKAROID STORE"), m + 40.0 * s, u.y + 29.0 * s, Bold, 14.0 * s, t.fg);
     u.y += 42.0 * s;
     if a.shown == Page::Goods {
         return goods(u, cv);
     }
     let sh = &a.shop;
     pivot(u, cv, &tabs(), sh.tab);
-    let v: Vec<&Card> = match sh.tab {
-        2 => sh.have.iter().collect(),
-        k => sh.cards.iter().filter(|c| c.game == (k == 1)).collect(),
-    };
-    // Vitrin: listenin ilki
-    if let (true, Some(c)) = (sh.tab < 2, v.first()) {
-        let r = Rect::new(m, u.y, u.wide(), 150.0 * s);
-        let hit = Hit::Set(Set::Shop(ShopAct::Show(sh.tab as u8, 0)));
+    let v: Vec<&Card> = if sh.tab == 2 { sh.have.iter().collect() } else { sh.cards.iter().collect() };
+    // Vitrin: listenin ilki, büyük karo
+    if let (0, Some(c)) = (sh.tab, v.first()) {
+        let r = Rect::new(m, u.y, u.wide(), 232.0 * s);
+        let hit = Hit::Set(Set::Shop(ShopAct::Show(0, 0)));
         pose(a, cv, r, hit);
-        let far = c.color.mix(Color::hex(0x101018), 0.55);
-        cv.tile4(r, 12.0 * s, [c.color, c.color.mix(far, 0.5), c.color.mix(far, 0.5), far], None);
-        shape(cv, &c.icon, r.x + r.w - 74.0 * s, r.cy(), 104.0 * s, WHITE.a(0.95), c.color.mix(far, 0.5));
-        let room = r.w - 150.0 * s;
-        cv.text_fit(c.name(), r.x + 16.0 * s, r.y + 52.0 * s, Light, 36.0 * s, WHITE, room);
-        cv.paragraph(c.short(), r.x + 17.0 * s, r.y + 80.0 * s, Light, 15.0 * s, WHITE.a(0.9), room, 3);
+        let far = c.color.mix(Color::hex(0x0a0a12), 0.62);
+        let mid = c.color.mix(far, 0.45);
+        cv.tile4(r, 14.0 * s, [c.color, mid, mid, far], None);
+        cv.save();
+        cv.clip(r);
+        shape(cv, &c.icon, r.x + r.w - 76.0 * s, r.y + 92.0 * s, 210.0 * s, WHITE.a(0.10), WHITE.a(0.0));
+        cv.restore();
+        shape(cv, &c.icon, r.x + 54.0 * s, r.y + 60.0 * s, 72.0 * s, WHITE, c.color);
+        cv.text_fit(c.name(), r.x + 17.0 * s, r.y + 148.0 * s, Light, 46.0 * s, WHITE, r.w - 34.0 * s);
+        cv.paragraph(c.short(), r.x + 19.0 * s, r.y + 178.0 * s, Light, 16.5 * s, WHITE.a(0.92), r.w - 38.0 * s, 2);
         cv.hit(r, hit);
         cv.restore();
-        u.y += r.h + 18.0 * s;
+        u.y += r.h + 6.0 * s;
     }
-    let g = 10.0 * s;
-    let z = (u.wide() - 2.0 * g) / 3.0;
-    let h = z + 62.0 * s;
+    if !v.is_empty() && sh.tab == 0 {
+        u.head(cv, l("Yeni", "New"));
+    }
+    // Lumia'daki liste: solda karo, sağda ad ve kısa tanıtım
     for (i, c) in v.iter().enumerate() {
-        let r = Rect::new(m + (i % 3) as f32 * (z + g), u.y + (i / 3) as f32 * h, z, h);
+        let r = Rect::new(m, u.y, u.wide(), 96.0 * s);
         let hit = Hit::Set(Set::Shop(ShopAct::Show(sh.tab as u8, i as u8)));
         pose(a, cv, r, hit);
-        face(a, cv, Rect::new(r.x, r.y, z, z), c);
-        cv.text_fit(&c.name().chars().map(tr::upper).collect::<String>(), r.x, r.y + z + 18.0 * s, Bold, 13.0 * s, t.fg, z);
+        face(a, cv, Rect::new(r.x, r.y, r.h, r.h), c);
+        let (x, w) = (r.x + r.h + 14.0 * s, r.w - r.h - 14.0 * s);
+        cv.text_fit(c.name(), x, r.y + 22.0 * s, Light, 24.0 * s, t.fg, w);
+        cv.paragraph(c.short(), x, r.y + 44.0 * s, Light, 14.5 * s, t.dim, w, 2);
         let note = match a.shop_state(&c.id) {
-            2 => l("güncelleme var", "update ready"),
-            1 => l("yüklü", "installed"),
-            _ => l("ücretsiz", "free"),
+            2 => l("güncelleme var", "update ready").to_string(),
+            1 => l("yüklü", "installed").to_string(),
+            _ => format!("{} · {}", l("ücretsiz", "free"), kb(c.size)),
         };
-        cv.text_fit(note, r.x, r.y + z + 36.0 * s, Light, 13.5 * s, t.dim, z);
+        cv.text_fit(&note, x, r.y + 90.0 * s, Bold, 13.5 * s, t.acc, w);
         cv.hit(r, hit);
         cv.restore();
+        u.y += r.h + 16.0 * s;
     }
-    u.y += v.len().div_ceil(3) as f32 * h;
     if sh.wait {
         u.text(cv, l("Liste alınıyor…", "Getting the list…"));
     } else if !sh.err.is_empty() {
@@ -270,9 +307,9 @@ pub(super) fn draw(u: &mut Ui, cv: &mut Canvas) {
     } else if v.is_empty() {
         u.text(cv, if sh.tab == 2 { l("Henüz bir şey yüklemedin.", "Nothing installed yet.") } else { l("Burada henüz bir şey yok.", "Nothing here yet.") });
     }
-    if sh.tab < 2 {
+    if sh.tab == 0 {
         u.y += 6.0 * s;
-        u.text(cv, l("Bu uygulamalar APK değildir: Rust ile yazılır, birkaç KB'tır ve WinKaroid'in içinde, telefonun geri kalanından ayrı çalışır.", "These are not APKs: they are written in Rust, weigh a few KB and run inside WinKaroid, apart from the rest of the phone."));
+        u.text(cv, l("Bu uygulamalar APK değildir: Rust ile yazılır, küçücüktür ve WinKaroid'in içinde, telefonun geri kalanından ayrı çalışır.", "These are not APKs: they are written in Rust, are tiny and run inside WinKaroid, apart from the rest of the phone."));
     }
 }
 
@@ -341,6 +378,24 @@ fn goods(u: &mut Ui, cv: &mut Canvas) {
         }
         u.y += 4.0 * s;
     };
+    // Ekran görüntüleri
+    if let Some(n) = new.filter(|c| c.shots > 0) {
+        u.head(cv, l("Ekran görüntüleri", "Screenshots"));
+        let g = 8.0 * s;
+        let w = (u.wide() - 2.0 * g) / 3.0;
+        for k in 0..n.shots.min(3) {
+            let r = Rect::new(m + k as f32 * (w + g), u.y, w, w * 2.0);
+            match a.live.shots.get(&shot(n, k)) {
+                Some(z) => {
+                    let f = (r.w / z.w).max(r.h / z.h);
+                    let (p, q) = ((1.0 - r.w / (z.w * f)) / 2.0, (1.0 - r.h / (z.h * f)) / 2.0);
+                    cv.image(Tex::News(z.slot), r, [p, q, 1.0 - p, 1.0 - q], WHITE, false);
+                }
+                None => cv.rect(r, t.fg.a(0.08)),
+            }
+        }
+        u.y += w * 2.0 + 18.0 * s;
+    }
     u.head(cv, l("Açıklama", "Description"));
     long(u, cv, c.long());
     if !c.news().is_empty() {
@@ -375,15 +430,12 @@ impl App {
                 self.set.jump(0.0);
             }
             ShopAct::Show(tab, i) => {
-                let id = match tab {
-                    2 => self.shop.have.get(i as usize),
-                    k => self.shop.cards.iter().filter(|c| c.game == (k == 1)).nth(i as usize),
-                }
-                .map(|c| c.id.clone());
+                let id = if tab == 2 { self.shop.have.get(i as usize) } else { self.shop.cards.get(i as usize) }.map(|c| c.id.clone());
                 if let Some(id) = id {
                     self.shop.pick = id;
                     self.shop.err.clear();
                     self.open(Page::Goods);
+                    self.shop_shots();
                 }
             }
             ShopAct::Load => self.shop_load(),

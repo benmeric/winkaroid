@@ -52,16 +52,16 @@ gestures. Keep three looks of your own, and copy your whole setup as text to bac
 
 ## A store of its own
 
-<img src="docs/store.jpg" alt="The store, an app page, the Silgi browser and the Katla game" width="100%">
+<img src="docs/store.jpg" alt="The store, the Kaşif start page, a web page with the menu open, and the tab list" width="100%">
 
 The store from the Lumia days is back, with small apps written in Rust. They are **not APKs**: each one is a signed
-WebAssembly package of a few dozen KB that runs inside WinKaroid. An app can draw, take touches and keep its own notes.
-It cannot see your files, contacts or notifications, and it reaches the web only if its page in the store says so.
+WebAssembly package that runs inside WinKaroid. An app can draw, take touches and keep its own notes. It cannot see your
+files, contacts or notifications, and it reaches the web only if its page in the store says so.
 
-- **Silgi** is a private browser. It blocks known ad and tracking addresses, opens only encrypted pages, and one red
-  button wipes history, cookies and cache. It shows one page at a time; there are no tabs. Android's own WebView draws
-  the pages, and the rest is Rust.
-- **Katla** is a tile merging game that works offline.
+The first app is **Kaşif**, a private browser. The address bar sits at the bottom, within reach of your thumb. It blocks
+known ad and tracking addresses, opens only encrypted pages, and one red button wipes history, cookies and cache. It has
+up to 8 tabs, a menu when you hold a link, find in page, night view, desktop site, downloads, uploads and full screen
+video. Android's own WebView draws the pages; the rest is Rust.
 
 ## Easy on the battery
 
@@ -118,7 +118,7 @@ Data comes straight from these public sources, and only for the features you use
 - Free games and deals: `store-site-backend-static.ak.epicgames.com`, `store.steampowered.com`
 - Subscriber counter: the public `www.youtube.com` page of the channel you type
 - Store: the app list and packages come from this repository through `raw.githubusercontent.com`, when you open the store or install an app
-- Silgi: the pages you open, and the search engine you pick (DuckDuckGo unless you change it). Android's WebView may check addresses with Google Safe Browsing. Your provider and the sites still see your visit.
+- Kaşif: the pages you open, and the search engine you pick (DuckDuckGo unless you change it). Android's WebView may check addresses with Google Safe Browsing. Your provider and the sites still see your visit.
 - Updates: `api.github.com` about every 12 hours, and a download from `github.com` only when you ask for it. The about page also reads the donation link from `raw.githubusercontent.com`.
 - AI: only if you enter **your own** API key and ask something. The key is kept in WinKaroid's private folder on the phone and is sent only to the service you chose. This repository and the APK contain no API keys.
 

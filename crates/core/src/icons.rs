@@ -202,6 +202,7 @@ pub const NOTIFICATIONS_OFF: char = '\u{e7f6}';
 pub const COMPUTER: char = '\u{e30a}';
 pub const OPEN_IN_NEW: char = '\u{e895}';
 pub const STOREFRONT: char = '\u{ea12}';
+pub const CONTENT_COPY: char = '\u{e14d}';
 
 /// Ada göre simge (mağaza uygulamaları için)
 pub fn named(s: &str) -> Option<char> {
@@ -408,6 +409,7 @@ pub fn named(s: &str) -> Option<char> {
         "computer" => COMPUTER,
         "open_in_new" => OPEN_IN_NEW,
         "storefront" => STOREFRONT,
+        "content_copy" => CONTENT_COPY,
         _ => return None,
     })
 }

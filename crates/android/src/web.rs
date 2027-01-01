@@ -24,35 +24,62 @@ const COOKIES: &str = "android/webkit/CookieManager";
 /// Görünüm, pencere ölçüleri ve pencere yöneticisi (genel başvurular)
 #[derive(Clone, Copy)]
 struct Page {
+    id: u32,
     view: usize,
     params: usize,
     wm: usize,
     /// Pencereye eklendi mi
     on: bool,
 }
-static PAGE: Mutex<Option<Page>> = Mutex::new(None);
+static PAGES: Mutex<Vec<Page>> = Mutex::new(vec![]);
+/// Öndeki sekme
+static CUR: AtomicU32 = AtomicU32::new(0);
+/// Sekmelerin adresi ve engellenen istek sayısı (başka iş parçacığından da okunur)
+static TABS: Mutex<Vec<(u32, String, u32)>> = Mutex::new(vec![]);
+/// Tam ekran video: (görünüm, geri çağrısı, pencere yöneticisi)
+static FULL: Mutex<Option<[usize; 3]>> = Mutex::new(None);
+/// Sitenin beklediği dosya seçimi
+static CHOOSER: Mutex<usize> = Mutex::new(0);
+pub const PICK_FILE: i32 = 53;
 /// İstenen yer; gizliyse `None`
 static PLACE: Mutex<Option<[i32; 4]>> = Mutex::new(None);
-/// Açık sayfanın adresi (başka iş parçacığından da okunur)
-static URL: Mutex<String> = Mutex::new(String::new());
 static OPTIONS: Mutex<String> = Mutex::new(String::new());
 static AGENT: Mutex<String> = Mutex::new(String::new());
 /// Son indirme: (adres, başlık bilgisi, tür)
 static LOAD: Mutex<(String, String, String)> = Mutex::new((String::new(), String::new(), String::new()));
 /// Şifreliye çevrilen son adres ve zamanı: sunucu geri çevirirse sonsuza dek dönülmez
 static RAISED: Mutex<(String, f64)> = Mutex::new((String::new(), 0.0));
-static BLOCKED: AtomicU32 = AtomicU32::new(0);
 static FIXES: AtomicI32 = AtomicI32::new(0);
 
-fn tell(kind: u32, n: u32, text: &str) {
+/// Yalnız öndeki sekmenin haberi uygulamaya gider.
+fn tell(id: u32, kind: u32, n: u32, text: &str) {
+    if id != CUR.load(Ordering::Relaxed) {
+        return;
+    }
     store::render(Msg::Ui(Event::Web(WebNews { kind, n, text: text.chars().take(4000).collect() })));
 }
 fn has(c: char) -> bool {
     lock(&OPTIONS).contains(c)
 }
 fn page() -> Option<(Page, Obj)> {
-    let p = (*lock(&PAGE))?;
+    let id = CUR.load(Ordering::Relaxed);
+    let p = lock(&PAGES).iter().find(|p| p.id == id).copied()?;
     Some((p, p.view as Obj))
+}
+/// Haber veren görünümün sekmesi
+fn who(e: &Env, v: Obj) -> Option<u32> {
+    let all = lock(&PAGES).clone();
+    all.iter().find(|p| e.same(p.view as Obj, v)).map(|p| p.id)
+}
+fn url(id: u32) -> String {
+    lock(&TABS).iter().find(|t| t.0 == id).map(|t| t.1.clone()).unwrap_or_default()
+}
+fn set_url(id: u32, u: &str) {
+    let mut g = lock(&TABS);
+    match g.iter_mut().find(|t| t.0 == id) {
+        Some(t) => t.1 = u.into(),
+        None => g.push((id, u.into(), 0)),
+    }
 }
 
 pub fn run(c: WebCmd) {
@@ -68,7 +95,7 @@ fn act(e: &Env, c: WebCmd) -> Option<()> {
         WebCmd::Load(u) => {
             let v = ensure(e)?;
             FIXES.store(0, Ordering::Relaxed);
-            load(e, v, &u)?;
+            load(e, v, &u, CUR.load(Ordering::Relaxed))?;
             place(e)
         }
         WebCmd::Place(p) => {
@@ -77,9 +104,27 @@ fn act(e: &Env, c: WebCmd) -> Option<()> {
         }
         WebCmd::Options(s) => {
             *lock(&OPTIONS) = s;
-            page().map_or(Some(()), |(_, v)| options(e, v))
+            let all = lock(&PAGES).clone();
+            for p in all {
+                options(e, p.view as Obj);
+                night(e, p.view as Obj);
+            }
+            Some(())
         }
         WebCmd::Erase => erase(e),
+        WebCmd::Tab(id) => {
+            CUR.store(id, Ordering::Relaxed);
+            leave_full(e);
+            place(e)?;
+            state(e, id)
+        }
+        WebCmd::Close(id) => {
+            leave_full(e);
+            remove(e, id);
+            lock(&TABS).retain(|t| t.0 != id);
+            Some(())
+        }
+        WebCmd::Share(u) => share(e, &u),
         WebCmd::Download(u) => download(e, &u),
         c => {
             let Some((_, v)) = page() else { return Some(()) };
@@ -141,14 +186,40 @@ fn ensure(e: &Env) -> Option<Obj> {
     // Android 11 ve sonrası; öncekinde yöntem yoktur, çağrı boşa gider.
     const IME: i32 = 8;
     e.call(PARAMS, p, "setFitInsetsTypes", "(I)V", &[i(IME)]);
-    *lock(&PAGE) = Some(Page { view: e.global(v) as usize, params: e.global(p) as usize, wm: e.global(wm) as usize, on: false });
+    lock(&PAGES).push(Page { id: CUR.load(Ordering::Relaxed), view: e.global(v) as usize, params: e.global(p) as usize, wm: e.global(wm) as usize, on: false });
     Some(v)
+}
+/// Öne gelen sekmenin durumunu uygulamaya bildirir.
+fn state(e: &Env, id: u32) -> Option<()> {
+    let Some((_, v)) = page() else { return Some(()) };
+    let n = lock(&TABS).iter().find(|t| t.0 == id).map_or(0, |t| t.2);
+    tell(id, 4, n, "");
+    if let Some(t) = e.text(WEB, v, "getTitle", "()Ljava/lang/String;", &[]) {
+        tell(id, 3, 0, &t);
+    }
+    let k = e.int(WEB, v, "getProgress", "()I", &[]).unwrap_or(100);
+    tell(id, 2, k.clamp(0, 100) as u32, "");
+    if k >= 100 {
+        tell(id, 1, 0, &url(id));
+    }
+    nav(e, id, v);
+    Some(())
+}
+/// Gece görünümü: açık zeminli sayfanın renkleri çevrilir, resimler çevrilmez.
+fn night(e: &Env, v: Obj) {
+    const CSS: &str = "html{background:#fff;filter:invert(.91) hue-rotate(180deg)!important}img,video,picture,canvas,iframe,svg image{filter:invert(1) hue-rotate(180deg)!important}";
+    let js = if has('n') {
+        format!("(function(){{var d=document,i='wk-gece';if(d.getElementById(i)||!d.body)return;var c=getComputedStyle(d.body).backgroundColor.match(/[\\d.]+/g);if(c&&(c.length<4||+c[3]>0)&&+c[0]+ +c[1]+ +c[2]<330)return;var s=d.createElement('style');s.id=i;s.textContent='{CSS}';d.documentElement.appendChild(s)}})()")
+    } else {
+        "(function(){var s=document.getElementById('wk-gece');if(s)s.remove()})()".into()
+    };
+    e.call(WEB, v, "evaluateJavascript", "(Ljava/lang/String;Landroid/webkit/ValueCallback;)V", &[l(e.str(&js)), l(std::ptr::null_mut())]);
 }
 
 fn options(e: &Env, v: Obj) -> Option<()> {
     let s = e.obj(WEB, v, "getSettings", "()Landroid/webkit/WebSettings;", &[])?;
     e.call(SET, s, "setJavaScriptEnabled", "(Z)V", &[z(has('j'))]);
-    let zoom = if has('1') { 85 } else if has('3') { 125 } else { 100 };
+    let zoom = ('1'..='5').zip([80, 100, 120, 140, 170]).find(|x| has(x.0)).map_or(100, |x| x.1);
     e.call(SET, s, "setTextZoom", "(I)V", &[i(zoom)]);
     let ua = agent(&lock(&AGENT), has('d'));
     e.call(SET, s, "setUserAgentString", "(Ljava/lang/String;)V", &[l(e.str(&ua))]);
@@ -164,8 +235,8 @@ fn agent(own: &str, desktop: bool) -> String {
     format!("Mozilla/5.0 ({os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{ver}.0.0.0{kind} Safari/537.36")
 }
 
-fn load(e: &Env, v: Obj, u: &str) -> Option<()> {
-    *lock(&URL) = u.into();
+fn load(e: &Env, v: Obj, u: &str, id: u32) -> Option<()> {
+    set_url(id, u);
     let m = e.new("java/util/HashMap", "()V", &[])?;
     // Son satır, eski web motorlarının uygulama adını sitelere söylemesini önler.
     for (k, x) in [("DNT", "1"), ("Sec-GPC", "1"), ("X-Requested-With", "")] {
@@ -178,6 +249,13 @@ fn load(e: &Env, v: Obj, u: &str) -> Option<()> {
 /// Pencereyi istenen yere koyar ya da gizler.
 fn place(e: &Env) -> Option<()> {
     let want = *lock(&PLACE);
+    let id = CUR.load(Ordering::Relaxed);
+    // Arkadaki sekmeler gizlidir.
+    let back: Vec<Page> = lock(&PAGES).iter().filter(|p| p.on && p.id != id).copied().collect();
+    for p in back {
+        e.call(VIEW, p.view as Obj, "setVisibility", "(I)V", &[i(8)]);
+        e.call(WEB, p.view as Obj, "onPause", "()V", &[]);
+    }
     let Some([x, y, w, h]) = want.filter(|r| r[2] > 0 && r[3] > 0) else {
         if let Some((p, v)) = page().filter(|p| p.0.on) {
             let _ = p;
@@ -188,12 +266,12 @@ fn place(e: &Env) -> Option<()> {
     };
     if page().is_none() {
         // Etkinlik yenilendiyse sayfa baştan yüklenir.
-        let u = lock(&URL).clone();
+        let u = url(id);
         if u.is_empty() {
             return Some(());
         }
         let v = ensure(e)?;
-        load(e, v, &u)?;
+        load(e, v, &u, id)?;
     }
     let (p, v) = page()?;
     let q = p.params as Obj;
@@ -206,7 +284,7 @@ fn place(e: &Env) -> Option<()> {
     e.call(WEB, v, "onResume", "()V", &[]);
     const SIG: &str = "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V";
     e.call(MANAGER, p.wm as Obj, if p.on { "updateViewLayout" } else { "addView" }, SIG, &[l(v), l(q)])?;
-    if let Some(p) = lock(&PAGE).as_mut() {
+    if let Some(p) = lock(&PAGES).iter_mut().find(|p| p.id == id) {
         p.on = true;
     }
     e.call(VIEW, v, "requestFocus", "()Z", &[]);
@@ -239,8 +317,12 @@ fn settle(e: &Env) -> Option<()> {
 }
 
 /// Görünümü pencereden alıp yok eder.
-fn remove(e: &Env) {
-    let Some(p) = lock(&PAGE).take() else { return };
+fn remove(e: &Env, id: u32) {
+    let p = {
+        let mut g = lock(&PAGES);
+        let Some(k) = g.iter().position(|p| p.id == id) else { return };
+        g.remove(k)
+    };
     let v = p.view as Obj;
     e.call(WEB, v, "stopLoading", "()V", &[]);
     if p.on {
@@ -250,6 +332,71 @@ fn remove(e: &Env) {
     for o in [p.view, p.params, p.wm] {
         e.drop_global(o as Obj);
     }
+}
+
+fn remove_all(e: &Env) {
+    leave_full(e);
+    let all: Vec<u32> = lock(&PAGES).iter().map(|p| p.id).collect();
+    for id in all {
+        remove(e, id);
+    }
+}
+
+// ---- tam ekran video, dosya seçme, paylaşma ------------------------------------------------
+
+fn enter_full(e: &Env, v: Obj, back: Obj) -> Option<()> {
+    leave_full(e);
+    // Odak sayfada kalır ki geri tuşu video penceresinde kaybolmasın.
+    const FLAGS: i32 = 0x8 | 0x100 | 0x0100_0000 | 0x80;
+    let q = e.new(PARAMS, "(IIIII)V", &[i(-1), i(-1), i(1000), i(FLAGS), i(-1)])?;
+    e.set_int(PARAMS, q, "layoutInDisplayCutoutMode", 1);
+    e.call(PARAMS, q, "setFitInsetsTypes", "(I)V", &[i(0)]);
+    let wm = store::with_activity(|a, real| {
+        let a = real.then_some(a)?;
+        e.call("android/app/Activity", a, "setRequestedOrientation", "(I)V", &[i(6)]);
+        e.obj("android/app/Activity", a, "getWindowManager", "()Landroid/view/WindowManager;", &[])
+    })?;
+    e.call(VIEW, v, "setBackgroundColor", "(I)V", &[i(0xff00_0000u32 as i32)]);
+    e.call(VIEW, v, "setSystemUiVisibility", "(I)V", &[i(0x1706)]);
+    e.call(MANAGER, wm, "addView", "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V", &[l(v), l(q)])?;
+    *lock(&FULL) = Some([v, back, wm].map(|o| e.global(o) as usize));
+    Some(())
+}
+/// Tam ekrandan çıkar; tam ekranda değilse `false`
+fn leave_full(e: &Env) -> bool {
+    let Some([v, back, wm]) = lock(&FULL).take() else { return false };
+    e.call("android/view/WindowManager", wm as Obj, "removeViewImmediate", "(Landroid/view/View;)V", &[l(v as Obj)]);
+    e.call("android/webkit/WebChromeClient$CustomViewCallback", back as Obj, "onCustomViewHidden", "()V", &[]);
+    store::with_activity(|a, real| {
+        if real {
+            e.call("android/app/Activity", a, "setRequestedOrientation", "(I)V", &[i(1)]);
+        }
+    });
+    for o in [v, back, wm] {
+        e.drop_global(o as Obj);
+    }
+    true
+}
+/// Seçim sonucunu siteye verir; `None`: vazgeçildi
+fn chosen(e: &Env, files: Obj) {
+    let c = std::mem::take(&mut *lock(&CHOOSER));
+    if c != 0 {
+        e.call("android/webkit/ValueCallback", c as Obj, "onReceiveValue", "(Ljava/lang/Object;)V", &[l(files)]);
+        e.drop_global(c as Obj);
+    }
+}
+pub fn picked(e: &Env, result: i32, data: Obj) {
+    let sig = "(ILandroid/content/Intent;)[Landroid/net/Uri;";
+    let v = e.call_static("android/webkit/WebChromeClient$FileChooserParams", "parseResult", sig, &[i(result), l(data)]);
+    chosen(e, v.unwrap_or(std::ptr::null_mut()));
+}
+fn share(e: &Env, u: &str) -> Option<()> {
+    const INTENT: &str = "android/content/Intent";
+    let x = e.new(INTENT, "(Ljava/lang/String;)V", &[l(e.str("android.intent.action.SEND"))])?;
+    e.obj(INTENT, x, "setType", "(Ljava/lang/String;)Landroid/content/Intent;", &[l(e.str("text/plain"))]);
+    e.obj(INTENT, x, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;", &[l(e.str("android.intent.extra.TEXT")), l(e.str(u))]);
+    let c = e.call_static(INTENT, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;", &[l(x), l(std::ptr::null_mut())])?;
+    crate::sys::start(e, c).then_some(())
 }
 
 /// Geçmiş, çerez, önbellek, form ve site verileri
@@ -266,7 +413,8 @@ fn erase(e: &Env) -> Option<()> {
     if page().is_none() {
         e.call(WEB, v, "destroy", "()V", &[]);
     }
-    remove(e);
+    chosen(e, std::ptr::null_mut());
+    remove_all(e);
     if let Some(c) = e.call_static(COOKIES, "getInstance", "()Landroid/webkit/CookieManager;", &[]) {
         e.call(COOKIES, c, "removeAllCookies", "(Landroid/webkit/ValueCallback;)V", &[l(std::ptr::null_mut())]);
         e.call(COOKIES, c, "flush", "()V", &[]);
@@ -274,11 +422,11 @@ fn erase(e: &Env) -> Option<()> {
     if let Some(s) = e.call_static("android/webkit/WebStorage", "getInstance", "()Landroid/webkit/WebStorage;", &[]) {
         e.call("android/webkit/WebStorage", s, "deleteAllData", "()V", &[]);
     }
-    lock(&URL).clear();
+    lock(&TABS).clear();
+    CUR.store(0, Ordering::Relaxed);
     *lock(&PLACE) = None;
     *lock(&LOAD) = Default::default();
     *lock(&RAISED) = Default::default();
-    BLOCKED.store(0, Ordering::Relaxed);
     Some(())
 }
 
@@ -314,11 +462,14 @@ fn download(e: &Env, u: &str) -> Option<()> {
 
 /// Etkinlik yenilendi ya da kapandı: eski pencere bırakılır, adres kalır.
 pub fn forget(e: &Env) {
-    e.scope(|| remove(e));
+    e.scope(|| remove_all(e));
 }
 /// WinKaroid arkadayken sayfa çalışmaz.
 pub fn awake(on: bool) {
     on_ui(move |e| {
+        if !on {
+            leave_full(e);
+        }
         if let Some((p, v)) = page() {
             if !on || (p.on && lock(&PLACE).is_some()) {
                 e.call(WEB, v, if on { "onResume" } else { "onPause" }, "()V", &[]);
@@ -370,9 +521,9 @@ fn tracker(u: &str, page: &str) -> bool {
 
 // ---- Java'dan çağrılanlar ----------------------------------------------------------------
 
-fn nav(e: &Env, v: Obj) {
+fn nav(e: &Env, id: u32, v: Obj) {
     let b = |n| e.bool(WEB, v, n, "()Z", &[]) as u32;
-    tell(5, b("canGoBack") | b("canGoForward") << 1, "");
+    tell(id, 5, b("canGoBack") | b("canGoForward") << 1, "");
 }
 fn address(e: &Env, ask: Obj) -> String {
     let go = || {
@@ -390,22 +541,43 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_Web_dispatchKeyEvent(env:
     if e.int(KEY, ev, "getKeyCode", "()I", &[]) != Some(BACK) {
         return e.above(WEB, this, "dispatchKeyEvent", "(Landroid/view/KeyEvent;)Z", &[l(ev)]) as u8;
     }
-    if e.int(KEY, ev, "getAction", "()I", &[]) == Some(1) && !e.bool(KEY, ev, "isCanceled", "()Z", &[]) {
+    if e.int(KEY, ev, "getAction", "()I", &[]) == Some(1) && !e.bool(KEY, ev, "isCanceled", "()Z", &[]) && !leave_full(&e) {
         store::render(Msg::Ui(Event::Back));
     }
     1
 }
 
+/// Bağlantıya ya da resme basılı tutunca WinKaroid'in kendi menüsü açılır; yazı seçme Android'de kalır.
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_Web_performLongClick(env: *mut JNIEnv, this: Obj) -> u8 {
+    const HIT: &str = "android/webkit/WebView$HitTestResult";
+    let e = Env(env);
+    let go = || {
+        let h = e.obj(WEB, this, "getHitTestResult", "()Landroid/webkit/WebView$HitTestResult;", &[])?;
+        let image = match e.int(HIT, h, "getType", "()I", &[])? {
+            7 => 0,
+            5 | 8 => 1,
+            _ => return None,
+        };
+        let u = e.string_max(e.obj(HIT, h, "getExtra", "()Ljava/lang/String;", &[])?, 4000)?;
+        u.starts_with("https://").then(|| tell(who(&e, this).unwrap_or(0), 10, image, &u))
+    };
+    if go().is_some() {
+        return 1;
+    }
+    e.above(WEB, this, "performLongClick", "()Z", &[]) as u8
+}
+
 /// Sayfanın her isteği buradan geçer (web motorunun iş parçacığında).
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldInterceptRequest(env: *mut JNIEnv, _: Obj, _: Obj, ask: Obj) -> Obj {
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldInterceptRequest(env: *mut JNIEnv, _: Obj, v: Obj, ask: Obj) -> Obj {
     let (e, none) = (Env(env), std::ptr::null_mut());
     if !has('t') || e.bool(ASKED, ask, "isForMainFrame", "()Z", &[]) {
         return none;
     }
     let u = address(&e, ask);
-    let page = lock(&URL).clone();
-    if !tracker(&u, &page) {
+    let id = who(&e, v).unwrap_or(0);
+    if !tracker(&u, &url(id)) {
         return none;
     }
     let go = || {
@@ -414,7 +586,13 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldInterceptRe
     };
     let r = go();
     if r.is_some() {
-        tell(4, BLOCKED.fetch_add(1, Ordering::Relaxed) + 1, "");
+        let n = lock(&TABS).iter_mut().find(|t| t.0 == id).map(|t| {
+            t.2 += 1;
+            t.2
+        });
+        if let Some(n) = n {
+            tell(id, 4, n, "");
+        }
     }
     r.unwrap_or(none)
 }
@@ -424,6 +602,7 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldOverrideUrl
     let e = Env(env);
     let u = address(&e, ask);
     let low = u.to_ascii_lowercase();
+    let id = who(&e, v).unwrap_or(0);
     if ["https:", "about:", "data:", "blob:", "javascript:"].iter().any(|s| low.starts_with(s)) {
         return 0;
     }
@@ -440,61 +619,85 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldOverrideUrl
             same
         };
         if again {
-            tell(8, 0, "ERR_NOT_ENCRYPTED");
+            tell(id, 8, 0, "ERR_NOT_ENCRYPTED");
         } else {
-            e.scope(|| load(&e, v, &up));
+            e.scope(|| load(&e, v, &up, id));
         }
     } else {
-        tell(6, 0, &u);
+        tell(id, 6, 0, &u);
     }
     1
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageStarted(env: *mut JNIEnv, _: Obj, _: Obj, url: Obj, _: Obj) {
-    let u = Env(env).string_max(url, 8000).unwrap_or_default();
-    *lock(&URL) = u.clone();
-    BLOCKED.store(0, Ordering::Relaxed);
-    tell(0, 0, &u);
-    tell(4, 0, "");
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageStarted(env: *mut JNIEnv, _: Obj, v: Obj, at: Obj, _: Obj) {
+    let e = Env(env);
+    let Some(id) = who(&e, v) else { return };
+    let u = e.string_max(at, 8000).unwrap_or_default();
+    set_url(id, &u);
+    if let Some(t) = lock(&TABS).iter_mut().find(|t| t.0 == id) {
+        t.2 = 0;
+    }
+    tell(id, 0, 0, &u);
+    tell(id, 4, 0, "");
 }
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageFinished(env: *mut JNIEnv, _: Obj, v: Obj, url: Obj) {
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageFinished(env: *mut JNIEnv, _: Obj, v: Obj, at: Obj) {
     let e = Env(env);
-    tell(1, 0, &e.string_max(url, 8000).unwrap_or_default());
-    nav(&e, v);
-    e.scope(|| settle(&e));
+    let Some(id) = who(&e, v) else { return };
+    let u = e.string_max(at, 8000).unwrap_or_default();
+    set_url(id, &u);
+    tell(id, 1, 0, &u);
+    nav(&e, id, v);
+    e.scope(|| {
+        if has('n') {
+            night(&e, v);
+        }
+        settle(&e)
+    });
+}
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageCommitVisible(env: *mut JNIEnv, _: Obj, v: Obj, _: Obj) {
+    let e = Env(env);
+    if has('n') {
+        e.scope(|| night(&e, v));
+    }
 }
 #[no_mangle]
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_doUpdateVisitedHistory(env: *mut JNIEnv, _: Obj, v: Obj, _: Obj, _: u8) {
-    nav(&Env(env), v);
+    let e = Env(env);
+    nav(&e, who(&e, v).unwrap_or(0), v);
 }
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onReceivedError(env: *mut JNIEnv, _: Obj, _: Obj, ask: Obj, err: Obj) {
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onReceivedError(env: *mut JNIEnv, _: Obj, v: Obj, ask: Obj, err: Obj) {
     let e = Env(env);
     if e.bool(ASKED, ask, "isForMainFrame", "()Z", &[]) {
         let s = e.text("android/webkit/WebResourceError", err, "getDescription", "()Ljava/lang/CharSequence;", &[]);
-        tell(8, 0, &s.unwrap_or_default());
+        tell(who(&e, v).unwrap_or(0), 8, 0, &s.unwrap_or_default());
     }
 }
 /// Sertifikası geçersiz sayfa açılmaz; kullanıcıya "yine de aç" da sunulmaz.
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onReceivedSslError(env: *mut JNIEnv, _: Obj, _: Obj, handler: Obj, err: Obj) {
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onReceivedSslError(env: *mut JNIEnv, _: Obj, v: Obj, handler: Obj, err: Obj) {
     let e = Env(env);
     e.call("android/webkit/SslErrorHandler", handler, "cancel", "()V", &[]);
     let u = e.text("android/net/http/SslError", err, "getUrl", "()Ljava/lang/String;", &[]).unwrap_or_default();
     // Sayfanın içindeki bir parçanın hatası bütün sayfayı kapatmaz.
-    if host(&u) == host(&lock(&URL).clone()) {
-        tell(8, 0, "ERR_CERT_INVALID");
+    let id = who(&e, v).unwrap_or(0);
+    if host(&u) == host(&url(id)) {
+        tell(id, 8, 0, "ERR_CERT_INVALID");
     }
 }
 /// Web motorunun süreci öldü (ör. bellek azaldı): `true` dönmezse Android WinKaroid'i de kapatır.
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onRenderProcessGone(_: *mut JNIEnv, _: Obj, _: Obj, _: Obj) -> u8 {
-    on_ui(|e| {
-        remove(e);
-        tell(8, 0, "ERR_OUT_OF_MEMORY");
-    });
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onRenderProcessGone(env: *mut JNIEnv, _: Obj, v: Obj, _: Obj) -> u8 {
+    if let Some(id) = who(&Env(env), v) {
+        on_ui(move |e| {
+            leave_full(e);
+            remove(e, id);
+            tell(id, 8, 0, "ERR_OUT_OF_MEMORY");
+        });
+    }
     1
 }
 #[no_mangle]
@@ -503,17 +706,44 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onDownloadStart(e
     let t = |o| e.string_max(o, 8000).unwrap_or_default();
     let u = t(url);
     *lock(&LOAD) = (u.clone(), t(how), t(mime));
-    tell(7, 0, &u);
+    tell(CUR.load(Ordering::Relaxed), 7, 0, &u);
 }
 #[no_mangle]
 pub extern "system" fn Java_com_rumer_winkaroid_WebNews_onFindResultReceived(_: *mut JNIEnv, _: Obj, _: i32, n: i32, _: u8) {
-    tell(9, n.max(0) as u32, "");
+    tell(CUR.load(Ordering::Relaxed), 9, n.max(0) as u32, "");
 }
 #[no_mangle]
-pub extern "system" fn Java_com_rumer_winkaroid_WebChrome_onProgressChanged(_: *mut JNIEnv, _: Obj, _: Obj, n: i32) {
-    tell(2, n.clamp(0, 100) as u32, "");
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onProgressChanged(env: *mut JNIEnv, _: Obj, v: Obj, n: i32) {
+    tell(who(&Env(env), v).unwrap_or(0), 2, n.clamp(0, 100) as u32, "");
 }
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onReceivedTitle(env: *mut JNIEnv, _: Obj, _: Obj, t: Obj) {
-    tell(3, 0, &Env(env).string_max(t, 200).unwrap_or_default());
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onReceivedTitle(env: *mut JNIEnv, _: Obj, v: Obj, t: Obj) {
+    let e = Env(env);
+    tell(who(&e, v).unwrap_or(0), 3, 0, &e.string_max(t, 200).unwrap_or_default());
+}
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onShowCustomView(env: *mut JNIEnv, _: Obj, v: Obj, back: Obj) {
+    let e = Env(env);
+    e.scope(|| enter_full(&e, v, back));
+}
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onHideCustomView(env: *mut JNIEnv, _: Obj) {
+    let e = Env(env);
+    e.scope(|| leave_full(&e));
+}
+/// Site dosya istiyor: Android'in dosya seçicisi açılır, yalnız seçilen dosya siteye gider.
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onShowFileChooser(env: *mut JNIEnv, _: Obj, _: Obj, back: Obj, how: Obj) -> u8 {
+    let e = Env(env);
+    chosen(&e, std::ptr::null_mut());
+    let Some(x) = e.obj("android/webkit/WebChromeClient$FileChooserParams", how, "createIntent", "()Landroid/content/Intent;", &[]) else { return 0 };
+    *lock(&CHOOSER) = e.global(back) as usize;
+    let went = store::with_activity(|a, real| {
+        real && e.call("android/app/Activity", a, "startActivityForResult", "(Landroid/content/Intent;I)V", &[l(x), i(PICK_FILE)]).is_some()
+    });
+    if !went {
+        let c = std::mem::take(&mut *lock(&CHOOSER));
+        e.drop_global(c as Obj);
+    }
+    went as u8
 }

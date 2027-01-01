@@ -776,7 +776,7 @@ fn target(e: &Env, id: &str) -> Option<(Obj, Obj)> {
     Some((comp, user))
 }
 
-fn start(e: &Env, intent: Obj) -> bool {
+pub fn start(e: &Env, intent: Obj) -> bool {
     e.obj(INTENT, intent, "addFlags", "(I)Landroid/content/Intent;", &[i(0x1000_0000)]);
     store::with_activity(|a, _| e.call(CTX, a, "startActivity", "(Landroid/content/Intent;)V", &[l(intent)])).is_some()
 }

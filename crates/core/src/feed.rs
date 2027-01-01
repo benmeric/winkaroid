@@ -577,7 +577,7 @@ impl App {
                 self.live.news.clear();
             }
     }
-    fn want_pictures(&mut self, v: Vec<String>) {
+    pub(crate) fn want_pictures(&mut self, v: Vec<String>) {
             for image in v {
                 if !image.is_empty() && self.live.asked.insert(image.clone()) {
                     let slot = self.live.slot;

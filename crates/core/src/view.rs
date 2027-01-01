@@ -914,7 +914,11 @@ pub(crate) fn app_icon(a: &App, cv: &mut Canvas, id: &str, cx: f32, cy: f32, siz
         let (c, back) = (g.icon.unwrap_or(ink), g.mean());
         match own.1 {
             Some(x) => crate::mini::shape(cv, &x.icon, cx, cy, size * 1.12, c, back),
-            None => crate::mini::bag(cv, cx, cy, size * 1.12, c, back),
+            None => {
+                // Açık renkli çantada logo kendi renklerindedir.
+                let mark = if c.luma() > 0.8 && !a.cfg.mono { crate::mini::BRAND } else { [back; 3] };
+                crate::mini::bag(cv, cx, cy, size * 1.22, c, mark)
+            }
         }
         return;
     }
