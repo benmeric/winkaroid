@@ -25,16 +25,19 @@ bir görünüm. Uygulamanın tamamı yaklaşık 4 MB. Reklam yok, hesap yok, kil
 
 ## Pil
 WinKaroid yalnız bir şey hareket ederken çizer. **Tasarruf modunda** karolar durur, efektler ve arka plan yenilemeleri kapanır, saatlerde
-saniye gizlenir. Bir kutuyla açılır ya da şarj azalınca kendiliğinden başlar. Dokunulmayan bir dakikada çizilen kare sayısı:
+saniye gizlenir. Bir kutuyla açılır ya da şarj azalınca kendiliğinden başlar.
 
-| Durum | Kare |
-|---|---|
-| Bütün efektler açık | 2.951 |
-| Varsayılan ayarlar | 1.997 |
-| Tasarruf modu | 1 |
+Gerçek bir telefonda, ana ekran açıkken uygulamanın kendi testiyle ölçüldü:
 
-*Gerçek çizim koduyla, bilgisayarda 60 Hz benzetimle, dokunuştan beş saniye sonra sayıldı.* Kendi telefonundaki işlemci, RAM ve akım için:
-*Ayarlar > pil ve performans > ölçümü başlat*.
+| | Bütün efektler açık | Tasarruf modu |
+|---|---|---|
+| Bütün telefonun akımı | 283 mA | **146 mA** |
+| İşlemci, tek çekirdek | %33,7 | **%1,1** |
+| Saniyede kare | 42 | **1,1** |
+| RAM | 110 MB | 107 MB |
+
+*Her durum için 20 saniyelik tek ölçüm, ekran dahil; "bütün efektler" varsayılan ayarlardan daha hareketlidir. Sonuç telefona göre
+değişir.* Kendin dene: *Ayarlar > pil ve performans > ölçümü başlat*.
 
 ## Kurulum
 1. `WinKaroid.apk` dosyasını telefona atın ve açın ("bilinmeyen kaynaklara" izin verin).

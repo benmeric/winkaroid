@@ -57,16 +57,17 @@ gestures. Keep three looks of your own, and copy your whole setup as text to bac
 WinKaroid draws only when something moves. **Battery saver** goes further: tiles hold still, effects and background
 refreshes stop, and clocks hide their seconds. Turn it on with a tile, or let it start by itself when the charge is low.
 
-Frames drawn during one untouched minute on the home screen:
+Measured on a real phone, home screen open, by the app's own test:
 
-| Mode | Frames |
-|---|---|
-| Every effect on | 2,951 |
-| Default settings | 1,997 |
-| Battery saver | 1 |
+| | Every effect on | Battery saver |
+|---|---|---|
+| Current, whole phone | 283 mA | **146 mA** |
+| Processor, one core | 33.7% | **1.1%** |
+| Frames per second | 42 | **1.1** |
+| Memory | 110 MB | 107 MB |
 
-*Counted with the real drawing code in a computer simulation at 60 Hz, starting five seconds after a touch.* To see
-processor, memory and current on your own phone, open *Settings > battery and speed > start measuring*.
+*One 20-second run per mode, screen included; "every effect on" forces more motion than the default settings. Your numbers
+will differ.* Try it yourself: *Settings > battery and speed > start measuring*.
 
 <br clear="right">
 
