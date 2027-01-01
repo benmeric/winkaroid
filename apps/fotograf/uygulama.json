@@ -1,0 +1,24 @@
+{
+"id": "fotograf",
+"ver": "1.0.0",
+"api": 3,
+"by": "WinKaroid",
+"kind": "app",
+"web": false,
+"photos": true,
+"color": "8a2f9e",
+"icon": "p 14 20 74 20 74 26 20 26 20 72 14 72;p 26 32 90 32 90 82 26 82;P 31 37 85 37 85 77 31 77;c 72 49 6;p 33 75 50 50 66 75;p 54 75 68 59 83 75",
+"shots": 3,
+"tr": {
+"name": "Fotoğraflar",
+"short": "Fotoğraf ve videoların, Lumia'daki gibi.",
+"long": "Aylara ayrılmış karolar, albümler ve sevilenler. Yana kaydırarak gez, iki parmakla ya da çift dokunarak büyüt.\n\nDüzenleyicide kırpma, çevirme, ışık, kontrast, renk, sıcaklık ve filtreler var; sonuç ayrı bir kopya olarak kaydedilir, aslına dokunulmaz. Slayt gösterisi, duvar kağıdı yapma, paylaşma ve bilgiler de burada.\n\nSildiğin fotoğraf Android 11 ve sonrasında çöp kutusuna gider, 30 gün geri alınabilir. Videoları telefonundaki oynatıcı açar.",
+"news": "İlk sürüm."
+},
+"en": {
+"name": "Photos",
+"short": "Your photos and videos, the Lumia way.",
+"long": "Tiles grouped by month, albums and favourites. Swipe to browse, pinch or double tap to zoom.\n\nThe editor has crop, rotate, brightness, contrast, colour, warmth and filters; the result is saved as a separate copy and the original stays as it is. Slideshow, wallpaper, sharing and details are here too.\n\nOn Android 11 and later deleted photos go to the trash and can be restored for 30 days. Videos open in your phone's player.",
+"news": "First release."
+}
+}

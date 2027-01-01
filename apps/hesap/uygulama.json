@@ -1,0 +1,24 @@
+{
+"id": "hesap",
+"ver": "1.0.0",
+"api": 3,
+"by": "WinKaroid",
+"kind": "app",
+"web": false,
+"rates": true,
+"color": "3c6e47",
+"icon": "p 20 8 80 8 80 92 20 92;P 27 15 73 15 73 33 27 33;P 27 39 39 39 39 49 27 49;P 44 39 56 39 56 49 44 49;P 61 39 73 39 73 49 61 49;P 27 55 39 55 39 65 27 65;P 44 55 56 55 56 65 44 65;P 61 55 73 55 73 65 61 65;P 27 71 39 71 39 81 27 81;P 44 71 56 71 56 81 44 81;P 61 71 73 71 73 81 61 81",
+"shots": 3,
+"tr": {
+"name": "Hesap Makinesi",
+"short": "Düz Lumia tuşları; standart, bilimsel, programcı ve çevirici.",
+"long": "Yazdıkça sonucu gösterir, işlem önceliğini bilir, geçmişi saklar; eski bir sonuca dokununca yeniden kullanırsın.\n\nBilimsel tuşlar, derece ve radyan, hafıza, 2'lik, 8'lik, 10'luk ve 16'lık sayılar var. Çevirici uzunluktan enerjiye 10 ölçüyü internetsiz, paraları Avrupa Merkez Bankası kurlarıyla çevirir.",
+"news": "İlk sürüm."
+},
+"en": {
+"name": "Calculator",
+"short": "Flat Lumia keys; standard, scientific, programmer and converter.",
+"long": "Shows the result as you type, knows the order of operations and keeps a history; tap an old result to use it again.\n\nScientific keys, degrees and radians, memory, and binary, octal, decimal and hexadecimal numbers. The converter handles 10 kinds of units offline and currencies with European Central Bank rates.",
+"news": "First release."
+}
+}

@@ -41,7 +41,7 @@ fn key(root: &Path) -> KeyPair {
 pub fn build(root: &Path, cargo: &str) {
     let k = key(root);
     let mut apps: Vec<String> = std::fs::read_dir(root.join("apps")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
-    apps.sort_by_key(|a| (a != "kasif", a.clone()));
+    apps.sort_by_key(|a| (a != "internet", a.clone()));
     let mut c = Command::new(cargo);
     // Derleyen bilgisayarın klasör adları pakete girmesin.
     let home = std::env::var("CARGO_HOME").unwrap_or_else(|_| format!("{}/.cargo", std::env::var("HOME").unwrap_or_default()));

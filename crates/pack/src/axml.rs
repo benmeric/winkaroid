@@ -188,6 +188,11 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
                 ]),
                 perm("android.permission.INTERNET"),
                 perm("android.permission.ACCESS_NETWORK_STATE"),
+                // Yalnız mağazadaki Fotoğraflar uygulaması açılınca sorulur.
+                perm("android.permission.READ_MEDIA_IMAGES"),
+                perm("android.permission.READ_MEDIA_VIDEO"),
+                perm("android.permission.READ_MEDIA_VISUAL_USER_SELECTED"),
+                perm("android.permission.READ_EXTERNAL_STORAGE"),
                 perm("android.permission.VIBRATE"),
                 perm("android.permission.ACCESS_WIFI_STATE"),
                 perm("android.permission.EXPAND_STATUS_BAR"),

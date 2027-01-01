@@ -630,6 +630,16 @@ impl App {
 
     /// Adresi kullanıcının seçtiği tarayıcıda açar.
     pub(crate) fn web(&mut self, url: String) {
+        // Tarayıcı olarak kendi uygulamamız seçildiyse adres orada açılır.
+        let id = self.real(&format!("{}tarayici", crate::kinds::ROLE)).to_string();
+        if let (Some(x), true, false) = (id.strip_prefix(crate::mini::MINI), url.starts_with("https://"), self.in_mini()) {
+            self.open_mini(&x.to_string());
+            if self.in_mini() {
+                self.mini_web(crate::mini::WebNews { kind: 14, n: 0, text: url });
+                self.mini_out();
+                return;
+            }
+        }
         let own = self.roles.iter().find(|r| ROLES[*r.0].0 == Kind::Browser).map(|r| package(r.1).to_string());
         self.actions.push(Action::OpenUrl(url, own));
     }

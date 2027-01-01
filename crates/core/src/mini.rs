@@ -1,7 +1,7 @@
 //! Mağaza uygulamalarını çalıştıran kapalı kutu. Uygulama, `karo-kit` ile yazılmış bir WASM dosyasıdır;
 //! yalnız buradaki işlevleri çağırabilir, telefonun geri kalanını göremez.
 use crate::app::{Action, App, Ask, Page, Touch};
-use crate::canvas::{Canvas, Color, Rect};
+use crate::canvas::{Canvas, Color, Rect, Tex, TexOp, WHITE};
 use crate::text::Face::{Bold, Light};
 use crate::weather::Json;
 use std::collections::BTreeMap;
@@ -11,7 +11,9 @@ use wasmi::{Caller, Config, Engine, Extern, Linker, Module, Store, StoreLimits, 
 pub const MINI: &str = "karo:u:";
 pub const SHOP: &str = "karo:magaza";
 /// Kit sürümü; daha yenisini isteyen uygulama kurulmaz.
-pub const API: u32 = 2;
+pub const API: u32 = 3;
+/// Resim yeri sayısı
+pub const SLOTS: u32 = 64;
 /// Mağaza paketlerinin imzasını doğrulayan açık anahtar (`anahtar/magaza.key` gizli olanıdır)
 const PUBLIC: [u8; 32] = *include_bytes!("../assets/magaza.pub");
 /// Bir çağrıda işletilebilecek adım: sonsuz döngü ana ekranı kilitlemesin
@@ -31,6 +33,10 @@ pub struct Card {
     pub by: String,
     pub game: bool,
     pub web: bool,
+    /// Fotoğraf ve videolara erişir
+    pub photos: bool,
+    /// Döviz kurlarını okur
+    pub rates: bool,
     pub color: Color,
     pub icon: String,
     pub api: u32,
@@ -53,7 +59,7 @@ impl Card {
         let n = |k: &str| j.get(k).and_then(Json::num).unwrap_or(0.0) as u32;
         let c = Card {
             id, ver: crate::update::version(&t("ver"))?, name: both(j, "name", 24), short: both(j, "short", 90), long: both(j, "long", 1200),
-            news: both(j, "news", 400), by: t("by").chars().take(40).collect(), game: t("kind") == "game", web: yes("web"),
+            news: both(j, "news", 400), by: t("by").chars().take(40).collect(), game: t("kind") == "game", web: yes("web"), photos: yes("photos"), rates: yes("rates"),
             color: Color::hex(u32::from_str_radix(&t("color"), 16).unwrap_or(0x5a6773)), icon: t("icon"), api: n("api").max(1), shots: n("shots").min(6) as u8, size: n("size"),
         };
         (!c.name[0].is_empty()).then_some(c)
@@ -144,6 +150,27 @@ pub enum WebCmd {
     Tab(u32),
     Close(u32),
     Share(String),
+    /// Sayfada çalışacak betik (yalnız imzalı uygulamanın kendi metni)
+    Script(String),
+    /// Öndeki sayfanın küçük resmi, verilen yere
+    Shot(u8),
+}
+/// Fotoğraf arşivi; yalnız "photos" izni olan uygulama kullanır.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MediaCmd {
+    /// İzin varsa listeyi, yoksa izin durumunu bildirir
+    List,
+    Permit,
+    /// Resmi açar: (yer, kimlik, en uzun kenar, düzenleme)
+    Load(u8, i64, u32, String),
+    Share(i64),
+    /// Çöp kutusuna; son onayı Android sorar
+    Delete(i64),
+    /// Duvar kağıdı gibi kullan
+    Attach(i64),
+    Open(i64),
+    /// Düzenlenmiş kopyayı kaydeder
+    Save(i64, String),
 }
 /// Telefonun web motorundan gelen haber: kit'teki `Web` ile aynı sıra
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -160,18 +187,22 @@ enum Out {
     Toast(String),
     Web(WebCmd),
     Copy(String),
+    Media(MediaCmd),
+    Rates,
 }
 struct Host {
     /// Yalnız `wk_frame` sürerken geçerli tuval adresi, yoksa 0
     cv: usize,
     s: f32,
-    num: [f64; 10],
+    num: [f64; 13],
     seed: u64,
     out: Vec<Out>,
     wake: f32,
     kv: BTreeMap<String, String>,
     dirty: bool,
     web: bool,
+    photos: bool,
+    rates: String,
     clips: u32,
     drawn: u32,
     limits: StoreLimits,
@@ -339,6 +370,54 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
         let o = Out::Toast(line(&c, p, n.min(300)));
         push(c, o)
     })?;
+    l.func_wrap(M, "copy", |c: C, p: u32, n: u32| {
+        let o = Out::Copy(line(&c, p, n));
+        push(c, o)
+    })?;
+    l.func_wrap(M, "image", |mut c: C, slot: u32, x: f32, y: f32, w: f32, h: f32, u0: f32, v0: f32, u1: f32, v1: f32, a: f32| {
+        if let Some((cv, s)) = c.data_mut().cv() {
+            cv.image(Tex::Mini(slot.min(SLOTS - 1) as u8), rect(x, y, w, h, s), [u0, v0, u1, v1].map(|v| fin(v).clamp(0.0, 1.0)), WHITE.a(fin(a).clamp(0.0, 1.0)), false);
+        }
+    })?;
+    // Uygulamanın kendi ürettiği küçük resim (RGBA)
+    l.func_wrap(M, "raw", |mut c: C, slot: u32, p: u32, w: u32, h: u32| {
+        if (1..=256).contains(&w) && (1..=256).contains(&h) {
+            let data = bytes(&c, p, w * h * 4);
+            if let (Some((cv, _)), true) = (c.data_mut().cv(), data.len() == (w * h * 4) as usize) {
+                let tex = Tex::Mini(slot.min(SLOTS - 1) as u8);
+                cv.ops.push(TexOp::Create { tex, w, h, alpha: false, mips: false });
+                cv.ops.push(TexOp::Upload { tex, x: 0, y: 0, w, h, data });
+            }
+        }
+    })?;
+    // Döviz kurları: "tarih;EUR 1;USD 1.17;..." Yoksa ister ve boş döner.
+    l.func_wrap(M, "rates", |mut c: C, p: u32, cap: u32| -> i32 {
+        let s = c.data().rates.clone();
+        if s.is_empty() {
+            push(c, Out::Rates);
+            return 0;
+        }
+        let Some(Extern::Memory(m)) = c.get_export("memory") else { return 0 };
+        let n = s.len().min(cap as usize);
+        if m.write(&mut c, p as usize, &s.as_bytes()[..n]).is_err() { 0 } else { n as i32 }
+    })?;
+    l.func_wrap(M, "media", |c: C, k: u32, slot: u32, id: i64, size: u32, p: u32, n: u32| {
+        if !c.data().photos {
+            return;
+        }
+        let t = line(&c, p, n.min(400));
+        let o = match k {
+            0 => MediaCmd::List,
+            1 => MediaCmd::Load(slot.min(SLOTS - 1) as u8, id, size.clamp(64, 2048), t),
+            2 => MediaCmd::Share(id),
+            3 => MediaCmd::Delete(id),
+            4 => MediaCmd::Attach(id),
+            5 => MediaCmd::Open(id),
+            6 => MediaCmd::Save(id, t),
+            _ => MediaCmd::Permit,
+        };
+        push(c, Out::Media(o))
+    })?;
     l.func_wrap(M, "web", |c: C, k: u32, p: u32, n: u32, x: f32, y: f32, w: f32, h: f32| {
         // İzni olmayan uygulamanın isteği yok sayılır.
         if !c.data().web {
@@ -365,6 +444,11 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
             }
             13 if t.starts_with("https://") => WebCmd::Share(t),
             14 => return push(c, Out::Copy(t)),
+            15 => {
+                let s = words(&c, p, n);
+                WebCmd::Script(s)
+            }
+            16 => WebCmd::Shot(t.parse().unwrap_or(0).min(SLOTS - 1) as u8),
             _ => return,
         };
         push(c, Out::Web(o))
@@ -375,6 +459,7 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
 pub struct Running {
     pub id: String,
     pub web: bool,
+    pub photos: bool,
     store: Store<Host>,
     alloc: TypedFunc<u32, u32>,
     draw: TypedFunc<(), ()>,
@@ -398,7 +483,7 @@ impl Running {
         let e = |x: wasmi::Error| x.to_string();
         let module = Module::new(&engine, code).map_err(e)?;
         let limits = StoreLimitsBuilder::new().memory_size(MEMORY).instances(1).memories(1).tables(2).build();
-        let host = Host { cv: 0, s: 1.0, num: [0.0; 10], seed: seed | 1, out: vec![], wake: f32::MAX, kv, dirty: false, web: card.web, clips: 0, drawn: 0, limits };
+        let host = Host { cv: 0, s: 1.0, num: [0.0; 13], seed: seed | 1, out: vec![], wake: f32::MAX, kv, dirty: false, web: card.web, photos: card.photos, rates: String::new(), clips: 0, drawn: 0, limits };
         let mut store = Store::new(&engine, host);
         store.limiter(|h| &mut h.limits);
         store.set_fuel(FUEL).map_err(e)?;
@@ -406,7 +491,7 @@ impl Running {
         link(&mut l).map_err(|x| x.to_string())?;
         let i = l.instantiate_and_start(&mut store, &module).map_err(e)?;
         Ok(Running {
-            id: card.id.clone(), web: card.web,
+            id: card.id.clone(), web: card.web, photos: card.photos,
             alloc: i.get_typed_func(&store, "wk_alloc").map_err(e)?,
             draw: i.get_typed_func(&store, "wk_frame").map_err(e)?,
             touch: i.get_typed_func(&store, "wk_touch").map_err(e)?,
@@ -438,7 +523,7 @@ impl Running {
         Ok((p, s.len() as u32))
     }
     /// Bir kare çizer; `num`: kit'teki sayılar
-    pub fn frame(&mut self, cv: &mut Canvas, s: f32, num: [f64; 10]) {
+    pub fn frame(&mut self, cv: &mut Canvas, s: f32, num: [f64; 13]) {
         cv.save();
         let h = self.store.data_mut();
         (h.cv, h.s, h.num, h.wake, h.clips, h.drawn) = (cv as *mut Canvas as usize, s, num, f32::MAX, 0, 0);
@@ -454,6 +539,14 @@ impl Running {
 }
 
 impl App {
+    /// Mağaza uygulaması kur istedi; en çok dakikada bir denenir.
+    fn want_rates(&mut self) {
+        let now = self.clock.epoch_ms;
+        if now >= self.due[1] {
+            self.due[1] = now + 60_000;
+            self.actions.push(Action::Http(crate::app::Req { tag: crate::app::NET_RATES, url: crate::weather::RATES_URL.into(), ..Default::default() }));
+        }
+    }
     /// Çalışan uygulamanın sayfası açık mı
     pub fn in_mini(&self) -> bool {
         self.stack.last() == Some(&Page::Run)
@@ -486,6 +579,10 @@ impl App {
             if r.web {
                 self.web_erase();
             }
+            // Resimlerin belleği geri verilir.
+            for k in 0..SLOTS as u8 {
+                self.put_image(Tex::Mini(k), crate::app::Image { w: 1, h: 1, rgba: vec![0; 4] });
+            }
         }
     }
     /// Geride web izi varsa sildirir.
@@ -511,8 +608,11 @@ impl App {
         let acc = self.acc;
         let num = [
             (self.w / s) as f64, (self.h / s) as f64, (self.top / s) as f64, (self.bottom / s) as f64, self.now, self.clock.epoch_ms as f64, b(self.cfg.dark),
-            b(crate::tr::english()), u32::from_be_bytes([acc.0, acc.1, acc.2, 255]) as f64, b(self.saving()),
+            b(crate::tr::english()), u32::from_be_bytes([acc.0, acc.1, acc.2, 255]) as f64, b(self.saving()), 0.0, b(self.live.net.vpn), self.clock.hour as f64 + self.clock.min as f64 / 60.0,
         ];
+        if let (Some(x), true) = (&self.rates, r.store.data().rates.is_empty()) {
+            r.store.data_mut().rates = x.per_eur.iter().fold(format!("{};EUR 1", x.date), |a, (k, v)| a + &format!(";{k} {v}"));
+        }
         r.frame(cv, s, num);
         if let Some(e) = &r.dead {
             let t = self.theme();
@@ -534,6 +634,11 @@ impl App {
             r.run(|r| r.touch.call(&mut r.store, (k, x / s, y / s)));
         }
     }
+    pub(crate) fn mini_pinch(&mut self, ratio: f32) {
+        if let Some(r) = self.mini.get_mut() {
+            r.run(|r| r.touch.call(&mut r.store, (4, ratio, 0.0)));
+        }
+    }
     /// Geri tuşu: uygulama kullandıysa `true`
     pub(crate) fn mini_back(&mut self) -> bool {
         let used = self.mini.get_mut().as_mut().and_then(|r| r.run(|r| r.back.call(&mut r.store, ()))).is_some_and(|v| v > 0);
@@ -551,7 +656,7 @@ impl App {
         }
     }
     pub(crate) fn mini_web(&mut self, w: WebNews) {
-        if let Some(r) = self.mini.get_mut().as_mut().filter(|r| r.web) {
+        if let Some(r) = self.mini.get_mut().as_mut().filter(|r| r.web || r.photos) {
             r.run(|r| {
                 let (p, n) = r.give(&w.text)?;
                 r.news.call(&mut r.store, (w.kind, w.n, p, n))
@@ -587,6 +692,10 @@ impl App {
                     again = true;
                 }
                 Out::Open(u) => {
+                    if u == "vpn:" && self.in_mini() {
+                        self.actions.push(Action::Open("android.settings.VPN_SETTINGS"));
+                        continue;
+                    }
                     const OK: [&str; 5] = ["https://", "mailto:", "tel:", "geo:", "market:"];
                     if self.in_mini() && OK.iter().any(|p| u.starts_with(p)) {
                         self.web(u);
@@ -596,6 +705,8 @@ impl App {
                     self.say(s);
                     again = true;
                 }
+                Out::Media(m) => self.actions.push(Action::Media(m)),
+                Out::Rates => self.want_rates(),
                 Out::Copy(s) => {
                     if self.in_mini() {
                         self.actions.push(Action::Copy(s));
@@ -636,17 +747,22 @@ impl App {
 // ---- simgeler ------------------------------------------------------------------------------
 
 /// Metinle tarif edilen simge; alan 0..100. Her satır bir şekil: `p` çokgen (x,y çiftleri), `c` daire (x y r),
-/// `r` halka (x y r kalınlık), `l` çizgi (x y x y kalınlık). Büyük harf zeminin rengiyle çizer.
+/// `r` halka (x y r kalınlık), `l` çizgi (x y x y kalınlık), `t` üçgenler. Büyük harf zeminin rengiyle çizer.
 pub fn shape(cv: &mut Canvas, icon: &str, cx: f32, cy: f32, size: f32, ink: Color, back: Color) {
     let k = size / 100.0;
     for l in icon.split(';') {
         let mut w = l.split_whitespace();
         let Some(op) = w.next() else { continue };
-        let v: Vec<f32> = w.filter_map(|x| x.parse().ok()).map(fin).take(80).collect();
+        let v: Vec<f32> = w.filter_map(|x| x.parse().ok()).map(fin).take(if op == "t" { 3000 } else { 80 }).collect();
         let c = if op.starts_with(|c: char| c.is_uppercase()) { back } else { ink };
         let at = |x: f32, y: f32| (cx + (x - 50.0) * k, cy + (y - 50.0) * k);
         match (op.to_ascii_lowercase().as_str(), &v[..]) {
             ("p", v) if v.len() >= 6 => cv.poly(&v.chunks_exact(2).map(|p| at(p[0], p[1])).collect::<Vec<_>>(), c),
+            ("t", v) => {
+                for t in v.chunks_exact(6) {
+                    cv.poly(&[at(t[0], t[1]), at(t[2], t[3]), at(t[4], t[5])], c);
+                }
+            }
             ("c", [x, y, r]) => {
                 let p = at(*x, *y);
                 cv.disc(p.0, p.1, r * k, c);
@@ -664,32 +780,19 @@ pub fn shape(cv: &mut Canvas, icon: &str, cx: f32, cy: f32, size: f32, ink: Colo
 /// WinKaroid'in renkleri: iki kutu ve yarım baş
 pub const BRAND: [Color; 3] = [Color(0x1b, 0x8c, 0xf0, 255), Color(0x00, 0xb4, 0xf0, 255), Color(0x2f, 0xc4, 0x6c, 255)];
 
-/// Mağaza simgesi: kemer saplı alışveriş çantası, üstünde WinKaroid logosu
+/// Mağaza simgesi: yandan görünen alışveriş çantası, üstünde WinKaroid logosu
 pub fn bag(cv: &mut Canvas, cx: f32, cy: f32, size: f32, ink: Color, logo: [Color; 3]) {
+    use crate::bag::*;
     let k = size / 100.0;
-    let at = |x: f32, y: f32| (cx + (x - 50.0) * k, cy + (y - 50.0) * k);
-    // Sap: iki ayak ve yarım daire
-    let arc = |r: f32, back: bool| (0..=24).map(move |i| (if back { 24 - i } else { i }) as f32 / 24.0 * std::f32::consts::PI).map(move |a| (50.0 - r * a.cos(), 27.0 - r * a.sin()));
-    let out: Vec<_> = arc(19.0, false).collect();
-    let inn: Vec<_> = arc(13.0, false).collect();
-    for i in 0..24 {
-        cv.poly(&[out[i], out[i + 1], inn[i + 1], inn[i]].map(|p| at(p.0, p.1)), ink);
-    }
-    for x in [31.0, 63.0] {
-        cv.poly(&[at(x, 26.8), at(x + 6.0, 26.8), at(x + 6.0, 33.0), at(x, 33.0)], ink);
-    }
-    // Gövde: üstü düz, altı yuvarlak köşeli
-    let (l, r, t, b) = (8.0, 92.0, 31.0, 96.0);
-    let mut v = vec![];
-    for (x, y, q, a0) in [(l, t, 3.0, 2), (r, t, 3.0, 3), (r, b, 11.0, 0), (l, b, 11.0, 1)] {
-        let (ox, oy) = (if x == l { x + q } else { x - q }, if y == t { y + q } else { y - q });
-        for i in 0..=8 {
-            let a = (a0 as f32 + i as f32 / 8.0) * std::f32::consts::FRAC_PI_2;
-            v.push(at(ox + q * a.cos(), oy + q * a.sin()));
+    let at = |p: &[f32; 2]| (cx + (p[0] - 50.0) * k, cy + (p[1] - 50.0) * k);
+    let parts: [(&[[f32; 2]], Color); 4] = [(&BODY, ink), (&UP, logo[0]), (&DOWN, logo[1]), (&HEAD, logo[2])];
+    for (t, c) in parts {
+        for t in t.chunks_exact(3) {
+            cv.poly(&[at(&t[0]), at(&t[1]), at(&t[2])], c);
         }
     }
-    cv.poly(&v, ink);
-    crate::view::logo(cv, cx, cy + 14.5 * k, 23.0 * k, logo);
+    let (x, y) = at(&[EYE[0], EYE[1]]);
+    cv.disc(x, y, EYE[2] * k, ink);
 }
 
 #[cfg(test)]

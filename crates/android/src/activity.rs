@@ -217,6 +217,7 @@ unsafe extern "C" fn metrics(a: *mut Activity) {
 
 // ---- dokunma ---------------------------------------------------------------
 
+static SPREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static FINGER: AtomicI32 = AtomicI32::new(-1);
 
 unsafe extern "C" fn on_queue(_: *mut Activity, q: P) {
@@ -263,6 +264,19 @@ unsafe fn motion(ev: P) {
     let send = |kind, i: usize| {
         store::render(Msg::Ui(Event::Touch { kind, x: AMotionEvent_getX(ev, i), y: AMotionEvent_getY(ev, i), t }));
     };
+    // İki parmak: aralarındaki uzaklığın öncekine oranı
+    if AMotionEvent_getPointerCount(ev) >= 2 {
+        let d = (AMotionEvent_getX(ev, 0) - AMotionEvent_getX(ev, 1)).hypot(AMotionEvent_getY(ev, 0) - AMotionEvent_getY(ev, 1)).max(1.0);
+        let was = f32::from_bits(SPREAD.swap(d.to_bits(), Ordering::Relaxed));
+        if act & 0xff == 2 && was > 0.0 {
+            store::render(Msg::Ui(Event::Pinch((d / was).clamp(0.5, 2.0))));
+        }
+        if act & 0xff == 6 {
+            SPREAD.store(0, Ordering::Relaxed);
+        }
+    } else {
+        SPREAD.store(0, Ordering::Relaxed);
+    }
     let id = FINGER.load(Ordering::Relaxed);
     let find = || (0..AMotionEvent_getPointerCount(ev)).find(|&i| AMotionEvent_getPointerId(ev, i) == id);
     match act & 0xff {
@@ -319,6 +333,9 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_Main_onActivityResult(
     let e = Env(env);
     if request == crate::web::PICK_FILE {
         return e.scope(|| crate::web::picked(&e, result, data));
+    }
+    if request == crate::media::ASK {
+        return crate::media::again();
     }
     if matches!(request, crate::host::BIND | crate::host::CONFIGURE) {
         e.scope(|| crate::host::result(&e, request, result == OK));

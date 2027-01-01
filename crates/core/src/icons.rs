@@ -203,6 +203,27 @@ pub const COMPUTER: char = '\u{e30a}';
 pub const OPEN_IN_NEW: char = '\u{e895}';
 pub const STOREFRONT: char = '\u{ea12}';
 pub const CONTENT_COPY: char = '\u{e14d}';
+pub const FUNCTIONS: char = '\u{e24a}';
+pub const STRAIGHTEN: char = '\u{e41c}';
+pub const SCALE: char = '\u{eb5f}';
+pub const DEVICE_THERMOSTAT: char = '\u{e1ff}';
+pub const SQUARE_FOOT: char = '\u{ea49}';
+pub const PHOTO_LIBRARY: char = '\u{e413}';
+pub const SLIDESHOW: char = '\u{e41b}';
+pub const CROP: char = '\u{e3be}';
+pub const ROTATE_RIGHT: char = '\u{e41a}';
+pub const ROTATE_LEFT: char = '\u{e419}';
+pub const FLIP: char = '\u{e3e8}';
+pub const EXTENSION: char = '\u{e87b}';
+pub const VPN_LOCK: char = '\u{e62f}';
+pub const VPN_KEY: char = '\u{e0da}';
+pub const COOKIE: char = '\u{eaac}';
+pub const IMAGE_NOT_SUPPORTED: char = '\u{f116}';
+pub const CONTENT_CUT: char = '\u{e14e}';
+pub const PLAY_DISABLED: char = '\u{ef6a}';
+pub const DATA_SAVER_ON: char = '\u{eff3}';
+pub const SELECT_ALL: char = '\u{e162}';
+pub const FILTER_VINTAGE: char = '\u{e3e3}';
 
 /// Ada göre simge (mağaza uygulamaları için)
 pub fn named(s: &str) -> Option<char> {
@@ -410,6 +431,27 @@ pub fn named(s: &str) -> Option<char> {
         "open_in_new" => OPEN_IN_NEW,
         "storefront" => STOREFRONT,
         "content_copy" => CONTENT_COPY,
+        "functions" => FUNCTIONS,
+        "straighten" => STRAIGHTEN,
+        "scale" => SCALE,
+        "device_thermostat" => DEVICE_THERMOSTAT,
+        "square_foot" => SQUARE_FOOT,
+        "photo_library" => PHOTO_LIBRARY,
+        "slideshow" => SLIDESHOW,
+        "crop" => CROP,
+        "rotate_right" => ROTATE_RIGHT,
+        "rotate_left" => ROTATE_LEFT,
+        "flip" => FLIP,
+        "extension" => EXTENSION,
+        "vpn_lock" => VPN_LOCK,
+        "vpn_key" => VPN_KEY,
+        "cookie" => COOKIE,
+        "image_not_supported" => IMAGE_NOT_SUPPORTED,
+        "content_cut" => CONTENT_CUT,
+        "play_disabled" => PLAY_DISABLED,
+        "data_saver_on" => DATA_SAVER_ON,
+        "select_all" => SELECT_ALL,
+        "filter_vintage" => FILTER_VINTAGE,
         _ => return None,
     })
 }

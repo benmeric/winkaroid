@@ -7,6 +7,7 @@ mod activity;
 mod ffi;
 mod host;
 mod jni;
+mod media;
 mod render;
 mod store;
 mod sys;

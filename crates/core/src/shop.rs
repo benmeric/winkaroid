@@ -11,7 +11,7 @@ pub const NET_SHOP: u8 = 22;
 pub const NET_PACK: u8 = 23;
 const HOUR: i64 = 3_600_000;
 /// Mağazadan kaldırılanlar; 5.0'da kurulduysa güncellemeyle birlikte silinir.
-const RETIRED: [&str; 2] = ["silgi", "katla"];
+const RETIRED: [&str; 3] = ["silgi", "katla", "kasif"];
 
 fn shot(c: &Card, k: u8) -> String {
     format!("{}/{}-{}-{}.jpg", base(), c.id, l("tr", "en"), k + 1)
@@ -405,6 +405,10 @@ fn goods(u: &mut Ui, cv: &mut Canvas) {
     u.head(cv, l("Neye erişir?", "What can it reach?"));
     long(u, cv, if c.web {
         l("Açtığın web sayfaları. Dosyalarına, kişilerine, bildirimlerine ve konumuna erişemez.", "The web pages you open. Not your files, contacts, notifications or location.")
+    } else if c.photos {
+        l("İzin verirsen fotoğraf ve videolarına. İnternete çıkamaz; bir fotoğraf ancak sen paylaşırsan telefondan ayrılır.", "Your photos and videos, if you allow it. It has no internet; a photo leaves the phone only when you share it.")
+    } else if c.rates {
+        l("Yalnız döviz kurlarına; onu da WinKaroid alıp verir. İnternete, dosyalarına, kişilerine ve bildirimlerine erişemez.", "Only exchange rates, which WinKaroid fetches for it. No internet, files, contacts or notifications.")
     } else {
         l("Hiçbir şeye: internete, dosyalarına, kişilerine ve bildirimlerine erişemez.", "Nothing: no internet, files, contacts or notifications.")
     });

@@ -40,6 +40,7 @@ pub enum Task {
     /// Uygulamanın uzun basınca çıkan kısayolları
     Shortcuts(String),
     NetTest,
+    Media(karo_core::mini::MediaCmd),
 }
 
 /// İstek kodu: PICK_CONTACT + kutucuk uid'si
@@ -444,9 +445,18 @@ fn networks(e: &Env) -> Vec<(Obj, bool, bool)> {
     v
 }
 
+/// Telefonda bir VPN ağı açık mı
+fn vpn(e: &Env) -> Option<bool> {
+    let m = service(e, "connectivity")?;
+    let all = e.obj(CM, m, "getAllNetworks", "()[Landroid/net/Network;", &[])?;
+    Some((0..e.array_len(all)).any(|k| {
+        let c = e.array_get(all, k).and_then(|n| e.obj(CM, m, "getNetworkCapabilities", "(Landroid/net/Network;)Landroid/net/NetworkCapabilities;", &[l(n)]));
+        c.is_some_and(|c| e.bool(CAPS, c, "hasTransport", "(I)Z", &[i(4)]))
+    }))
+}
 fn net_state(e: &Env) -> NetState {
     let v = networks(e);
-    let mut s = NetState { up: !v.is_empty(), wifi: v.iter().any(|x| x.1), valid: v.iter().any(|x| x.2), ..NetState::default() };
+    let mut s = NetState { up: !v.is_empty(), wifi: v.iter().any(|x| x.1), valid: v.iter().any(|x| x.2), vpn: vpn(e).unwrap_or(false), ..NetState::default() };
     let mut more = || {
         let m = service(e, "connectivity")?;
         const ENABLED: i32 = 3;
@@ -731,7 +741,7 @@ pub fn picked(e: &Env, data: Obj) -> Vec<String> {
     v
 }
 
-fn granted(e: &Env, perm: &str) -> bool {
+pub fn granted(e: &Env, perm: &str) -> bool {
     e.int(CTX, context(), "checkSelfPermission", "(Ljava/lang/String;)I", &[l(e.str(perm))]) == Some(0)
 }
 
@@ -1030,6 +1040,7 @@ pub fn run(rx: Receiver<Task>) {
                 }
                 Task::Picked(many, uris) => st.picked(&e, many, &uris),
                 Task::Notifs => notifs(&e),
+                Task::Media(c) => crate::media::work(&e, c),
             });
         }
     }
@@ -1514,13 +1525,14 @@ pub fn parse(e: &Env, uri: &str) -> Option<Obj> {
     e.call_static("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;", &[l(e.str(uri))])
 }
 
-fn resolver(e: &Env) -> Option<Obj> {
+pub fn resolver(e: &Env) -> Option<Obj> {
     e.obj(CTX, context(), "getContentResolver", "()Landroid/content/ContentResolver;", &[])
 }
 
 const CURSOR: &str = "android/database/Cursor";
 
-fn query(e: &Env, uri: &str, cols: &[&str], filter: Option<&str>, order: &str, max: usize, mut f: impl FnMut(Obj)) -> Option<()> {
+#[allow(clippy::too_many_arguments)]
+pub fn query(e: &Env, uri: &str, cols: &[&str], filter: Option<&str>, order: &str, max: usize, mut f: impl FnMut(Obj)) -> Option<()> {
     let (cr, uri, cols) = (resolver(e)?, parse(e, uri)?, e.strings(cols)?);
     let sig = "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;";
     let filter = filter.map_or(null_mut(), |s| e.str(s));
@@ -1539,7 +1551,7 @@ fn cursor_long(e: &Env, c: Obj, k: i32) -> i64 {
 }
 
 /// Resmi en uzun kenarı `side` değerini aşmayacak şekilde, bellek taşırmadan açar.
-fn photo(e: &Env, uri: &str, side: i32) -> Option<Image> {
+pub fn photo(e: &Env, uri: &str, side: i32) -> Option<Image> {
     const O: &str = "android/graphics/BitmapFactory$Options";
     let cr = resolver(e)?;
     let uri = parse(e, uri)?;
@@ -1584,7 +1596,7 @@ fn photo(e: &Env, uri: &str, side: i32) -> Option<Image> {
     e.call("android/graphics/Bitmap", b, "recycle", "()V", &[]);
     let (w, h, v) = p?;
     let x = rotate(w, h, v, turn);
-    (x.w <= 2048 && x.h <= 2048).then_some(x)
+    (x.w <= side.max(2048) as u32 && x.h <= side.max(2048) as u32).then_some(x)
 }
 
 fn rotate(w: u32, h: u32, v: Vec<u8>, turn: i64) -> Image {

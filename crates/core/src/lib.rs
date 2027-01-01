@@ -2,6 +2,7 @@
 //! Android'e ya da OpenGL'e doğrudan bağımlı değildir; `preview` aracı da aynı kodu çalıştırır.
 pub mod ai;
 pub mod app;
+pub mod bag;
 pub mod canvas;
 pub mod compose;
 pub mod drawer;
@@ -19,6 +20,7 @@ pub mod kinds;
 pub mod layouts;
 pub mod mini;
 pub mod pages;
+pub mod pix;
 pub mod places;
 pub mod settings;
 pub mod text;

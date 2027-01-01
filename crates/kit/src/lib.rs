@@ -43,6 +43,11 @@ mod sys {
         pub fn ask(id: u32, kind: u32, t: *const u8, tn: usize, h: *const u8, hn: usize);
         pub fn open(p: *const u8, n: usize);
         pub fn toast(p: *const u8, n: usize);
+        pub fn copy(p: *const u8, n: usize);
+        pub fn image(slot: u32, x: f32, y: f32, w: f32, h: f32, u0: f32, v0: f32, u1: f32, v1: f32, a: f32);
+        pub fn raw(slot: u32, p: *const u8, w: u32, h: u32);
+        pub fn rates(p: *mut u8, cap: usize) -> i32;
+        pub fn media(cmd: u32, slot: u32, id: i64, size: u32, p: *const u8, n: usize);
         pub fn web(cmd: u32, p: *const u8, n: usize, x: f32, y: f32, w: f32, h: f32);
     }
 }
@@ -118,6 +123,75 @@ pub fn toast(s: &str) {
     unsafe { sys::toast(s.as_ptr(), s.len()) }
 }
 
+/// Panoya kopyalar.
+pub fn copy(s: &str) {
+    unsafe { sys::copy(s.as_ptr(), s.len()) }
+}
+/// Döviz kurları: (tarih, [(para, 1 avro kaç eder)]). Henüz yoksa WinKaroid ister, sonraki karelerde gelir.
+pub fn rates() -> Option<(String, Vec<(String, f64)>)> {
+    let mut v = vec![0u8; 4096];
+    let n = unsafe { sys::rates(v.as_mut_ptr(), v.len()) };
+    v.truncate(n.max(0) as usize);
+    let s = String::from_utf8(v).ok()?;
+    let (day, list) = s.split_once(';')?;
+    Some((day.into(), list.split(';').filter_map(|x| x.split_once(' ')).filter_map(|(k, n)| Some((k.to_string(), n.parse().ok()?))).collect()))
+}
+/// Telefonda VPN açık mı
+pub fn vpn() -> bool {
+    unsafe { sys::num(11) > 0.0 }
+}
+/// Yerel saat, 0..24 (ör. 13.5)
+pub fn hour() -> f32 {
+    unsafe { sys::num(12) as f32 }
+}
+/// Şu an, 1970'ten beri milisaniye (UTC)
+pub fn epoch() -> f64 {
+    unsafe { sys::num(5) }
+}
+
+/// Fotoğraf arşivi; yalnız bildiriminde "photos" izni olan uygulamalarda çalışır. Sonuçlar `App::media` ile gelir.
+pub mod media {
+    use super::sys;
+    fn cmd(k: u32, slot: u32, id: i64, size: u32, s: &str) {
+        unsafe { sys::media(k, slot, id, size, s.as_ptr(), s.len()) }
+    }
+    pub fn list() {
+        cmd(0, 0, 0, 0, "")
+    }
+    pub fn permit() {
+        cmd(7, 0, 0, 0, "")
+    }
+    /// Resmi `slot` yerine açar. `ops`: düzenleme işleri (ör. "r90 b20")
+    pub fn load(slot: u32, id: i64, size: u32, ops: &str) {
+        cmd(1, slot, id, size, ops)
+    }
+    pub fn share(id: i64) {
+        cmd(2, 0, id, 0, "")
+    }
+    pub fn delete(id: i64) {
+        cmd(3, 0, id, 0, "")
+    }
+    pub fn attach(id: i64) {
+        cmd(4, 0, id, 0, "")
+    }
+    pub fn open(id: i64) {
+        cmd(5, 0, id, 0, "")
+    }
+    pub fn save(id: i64, ops: &str) {
+        cmd(6, 0, id, 0, ops)
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Media {
+    /// Her satır: kimlik, tür (1 resim, 3 video), yerel saniye, en, boy, süre (ms), bayt, albüm, ad; sekmeyle ayrılır
+    List(String),
+    /// Resim geldi: yer, kimlik, en, boy (en 0: açılamadı)
+    Image(u32, i64, f32, f32),
+    Saved(bool),
+    /// 0: izin yok, 1: var, 2: yalnız seçilenler
+    Access(u32),
+}
+
 /// Web sayfası alanı; yalnız bildiriminde "web" izni olan uygulamalarda çalışır.
 pub mod web {
     use super::sys;
@@ -171,8 +245,13 @@ pub mod web {
     pub fn share(s: &str) {
         cmd(13, s)
     }
-    pub fn copy(s: &str) {
-        cmd(14, s)
+    /// Betiği öndeki sayfada çalıştırır.
+    pub fn script(js: &str) {
+        cmd(15, js)
+    }
+    /// Öndeki sayfanın küçük resmini `slot` yerine ister; `App::media` ile gelir.
+    pub fn shot(slot: u32) {
+        cmd(16, &slot.to_string())
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -192,7 +271,15 @@ pub enum Web {
     Found(u32),
     /// Bağlantıya (`false`) ya da resme (`true`) basılı tutuldu
     Held(bool, String),
+    /// Site simgesi: 32x32 RGBA, base64
+    Icon(String),
+    /// Sayfa görünmeye başladı; betikler çalışabilir
+    Ready,
+    /// WinKaroid'in başka yerinden açılan adres
+    Open(String),
 }
+
+pub mod wp;
 
 /// Bir karelik çizim ve dokunma alanları
 pub struct Ui {
@@ -234,6 +321,21 @@ impl Ui {
         unsafe { sys::line(a.0, a.1, b.0, b.1, t, c) }
     }
     /// Dışbükey çokgen, en çok 128 köşe
+    pub fn image(&mut self, slot: u32, r: Rect, uv: [f32; 4], a: f32) {
+        unsafe { sys::image(slot, r.x, r.y, r.w, r.h, uv[0], uv[1], uv[2], uv[3], a) }
+    }
+    /// Resmi alanı dolduracak şekilde, ortasından kırparak çizer. `w, h`: resmin boyu
+    pub fn cover(&mut self, slot: u32, r: Rect, w: f32, h: f32, a: f32) {
+        let k = (r.w / w.max(1.0)).max(r.h / h.max(1.0));
+        let (u, v) = ((1.0 - r.w / (w * k)) / 2.0, (1.0 - r.h / (h * k)) / 2.0);
+        self.image(slot, r, [u, v, 1.0 - u, 1.0 - v], a);
+    }
+    /// Kendi küçük resmin (RGBA, en çok 256x256); yalnız çizim sırasında
+    pub fn raw(&mut self, slot: u32, w: u32, h: u32, rgba: &[u8]) {
+        if rgba.len() == (w * h * 4) as usize {
+            unsafe { sys::raw(slot, rgba.as_ptr(), w, h) }
+        }
+    }
     pub fn poly(&mut self, p: &[[f32; 2]], c: Color) {
         unsafe { sys::poly(p.as_ptr(), p.len(), c) }
     }
@@ -300,6 +402,9 @@ pub trait App {
     }
     fn text(&mut self, _id: u32, _s: String) {}
     fn web(&mut self, _e: Web) {}
+    fn media(&mut self, _e: Media) {}
+    /// İki parmakla büyütme: önceki ölçeğe oran
+    fn pinch(&mut self, _k: f32) {}
 }
 
 /// Kit ile WinKaroid arasındaki bağ; `app!` kullanır.
@@ -328,6 +433,10 @@ impl<A: App> Shell<A> {
         self.hits = ui.hits;
     }
     pub fn touch(&mut self, k: u32, x: f32, y: f32) {
+        if k == 4 {
+            self.down = None;
+            return self.app.pinch(x);
+        }
         let hit = || self.hits.iter().rev().find(|h| h.0.has(x, y)).map(|h| h.1);
         let k = [Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][k.min(3) as usize];
         let (dx, dy) = if k == Touch::Down { (0.0, 0.0) } else { (x - self.at.0, y - self.at.1) };
@@ -346,6 +455,20 @@ impl<A: App> Shell<A> {
         }
     }
     pub fn web(&mut self, k: u32, n: u32, s: String) {
+        let m = match k {
+            20 => Media::List(s),
+            21 => {
+                let v: Vec<&str> = s.split(' ').collect();
+                let f = |i: usize| v.get(i).and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0);
+                Media::Image(n, v[0].parse().unwrap_or(0), f(1), f(2))
+            }
+            22 => Media::Saved(n > 0),
+            23 => Media::Access(n),
+            _ => return self.news(k, n, s),
+        };
+        self.app.media(m);
+    }
+    fn news(&mut self, k: u32, n: u32, s: String) {
         self.app.web(match k {
             0 => Web::Start(s),
             1 => Web::Done(s),
@@ -357,6 +480,9 @@ impl<A: App> Shell<A> {
             7 => Web::Download(s),
             8 => Web::Failed(s),
             9 => Web::Found(n),
+            11 => Web::Icon(s),
+            13 => Web::Ready,
+            14 => Web::Open(s),
             _ => Web::Held(n > 0, s),
         });
     }

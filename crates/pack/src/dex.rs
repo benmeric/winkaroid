@@ -64,6 +64,7 @@ const CLASSES: [Class; 6] = [
         methods: &[
             ("onProgressChanged", &[WEB, "I"], "V", PUBLIC_NATIVE),
             ("onReceivedTitle", &[WEB, STR], "V", PUBLIC_NATIVE),
+            ("onReceivedIcon", &[WEB, "Landroid/graphics/Bitmap;"], "V", PUBLIC_NATIVE),
             ("onShowCustomView", &["Landroid/view/View;", "Landroid/webkit/WebChromeClient$CustomViewCallback;"], "V", PUBLIC_NATIVE),
             ("onHideCustomView", &[], "V", PUBLIC_NATIVE),
             ("onShowFileChooser", &[WEB, "Landroid/webkit/ValueCallback;", "Landroid/webkit/WebChromeClient$FileChooserParams;"], "Z", PUBLIC_NATIVE),

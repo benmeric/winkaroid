@@ -60,6 +60,8 @@ pub struct NetState {
     /// Android, WinKaroid'in ağını kapattığını bildirdi
     pub blocked: bool,
     pub saver: bool,
+    /// Telefonda VPN açık
+    pub vpn: bool,
 }
 
 /// Uygulamanın uzun basınca çıkan kısayolu
@@ -225,6 +227,10 @@ pub enum Event {
     Defaults(Vec<(usize, String)>),
     /// Mağaza uygulamasının web sayfasından haber
     Web(crate::mini::WebNews),
+    /// Mağaza uygulamasının istediği resim: (yer, resim kimliği)
+    MiniImage { slot: u8, id: i64, image: Option<Image> },
+    /// İki parmak: önceki ölçeğe oran
+    Pinch(f32),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -234,6 +240,7 @@ pub enum Action {
     Uninstall(String),
     Save(&'static str, String),
     Web(crate::mini::WebCmd),
+    Media(crate::mini::MediaCmd),
     Http(Req),
     NewsImage { slot: u8, url: String },
     NetTest,
@@ -1168,6 +1175,14 @@ impl App {
         self.save();
     }
 
+    /// `preview` aracı için: bir iş için uygulama seçer (boş: seçimi kaldırır)
+    pub fn set_role_for_test(&mut self, k: usize, id: &str) {
+        if id.is_empty() {
+            self.roles.remove(&k);
+        } else {
+            self.roles.insert(k, id.into());
+        }
+    }
     /// `preview` aracı için: kutuyu en alta ekler
     pub fn place_for_test(&mut self, id: &str) {
         self.place(id, Size::Medium);
@@ -1449,6 +1464,17 @@ impl App {
             }
             Event::Touch { kind, x, y, t } => self.touch(kind, x, y, t),
             Event::Back => self.back(),
+            Event::MiniImage { slot, id, image } => {
+                let (w, h) = image.and_then(|i| self.put_image(Tex::Mini(slot), i)).unwrap_or_default();
+                self.mini_web(crate::mini::WebNews { kind: 21, n: slot as u32, text: format!("{id} {w} {h}") });
+                self.mini_out();
+            }
+            Event::Pinch(k) => {
+                if self.in_mini() && self.input.is_none() {
+                    self.mini_pinch(k);
+                    self.mini_out();
+                }
+            }
             Event::Web(w) => {
                 self.mini_web(w);
                 self.mini_out();
@@ -1472,6 +1498,9 @@ impl App {
                 // Bağlantı geri gelmiş olabilir: beklemeden yeniden denenir.
                 self.retry_net();
                 self.woke = true;
+                if self.in_mini() && self.mini.borrow().as_ref().is_some_and(|r| r.photos) {
+                    self.actions.push(Action::Media(crate::mini::MediaCmd::List));
+                }
                 if !matches!(self.trans, Trans::None | Trans::In { .. }) {
                     self.trans = Trans::In { t0: -1.0 };
                 }
@@ -1683,6 +1712,9 @@ impl App {
             return;
         }
         let id = &self.real(id).to_string();
+        if let Some(x) = id.strip_prefix(crate::mini::MINI) {
+            return self.open_mini(&x.to_string());
+        }
         let today = (self.clock.day, self.clock.month);
         self.note_hour(id);
         let u = self.usage.entry(id.into()).or_default();

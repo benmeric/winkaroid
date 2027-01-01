@@ -16,13 +16,13 @@
 
 I loved the tiles of Windows Phone but could not give up Android, so I put the two together. WinKaroid is a complete
 home screen written in Rust: tiles that turn and show what is going on, an app list a swipe away, and a look you can
-change down to a single tile. The whole app is about 6.5 MB. No ads, no account, nothing locked.
+change down to a single tile. The whole app is about 6.6 MB. No ads, no account, nothing locked.
 
 <p align="center"><img src="docs/demo.webp" alt="Tiles turning, themes changing, the app list and the left page" width="300"></p>
 
 | | |
 |---|---|
-| **Size** | about 6.5 MB |
+| **Size** | about 6.6 MB |
 | **Runs on** | Android 8.0 and later, 64 and 32 bit ARM |
 | **Speaks** | English and Turkish |
 | **Price** | free, every feature included |
@@ -52,16 +52,20 @@ gestures. Keep three looks of your own, and copy your whole setup as text to bac
 
 ## A store of its own
 
-<img src="docs/store.jpg" alt="The store, the Kaşif start page, a web page with the menu open, and the tab list" width="100%">
+<img src="docs/store.jpg" alt="The store, the Internet start page, Photos and the scientific calculator" width="100%">
 
 The store from the Lumia days is back, with small apps written in Rust. They are **not APKs**: each one is a signed
 WebAssembly package that runs inside WinKaroid. An app can draw, take touches and keep its own notes. It cannot see your
-files, contacts or notifications, and it reaches the web only if its page in the store says so.
+files, contacts or notifications. It reaches the web or your photos only if its page in the store says so.
 
-The first app is **Kaşif**, a private browser. The address bar sits at the bottom, within reach of your thumb. It blocks
-known ad and tracking addresses, opens only encrypted pages, and one red button wipes history, cookies and cache. It has
-up to 8 tabs, a menu when you hold a link, find in page, night view, desktop site, downloads, uploads and full screen
-video. Android's own WebView draws the pages; the rest is Rust.
+- **Internet** is a browser in the spirit of Windows Phone that leaves no trace. Frequent sites on tiles, the address bar
+  at the bottom, up to 8 tabs with previews. Extensions are built in: ad and tracker blocker, cookie pop-up hider, dark
+  pages, data saver and more, plus a reading view and translation. One red button wipes history, cookies and cache.
+  Android's own WebView draws the pages. There is no built-in VPN: WinKaroid has no servers, so it shows and opens the
+  phone's own VPN instead.
+- **Photos** groups your pictures by month and album, zooms with two fingers, and edits a copy: crop, rotate, light,
+  colour and filters. Android asks for access when you first open it. The app has no internet.
+- **Calculator** has standard, scientific and programmer keys, a history, and a converter for units and currencies.
 
 ## Easy on the battery
 
@@ -118,7 +122,7 @@ Data comes straight from these public sources, and only for the features you use
 - Free games and deals: `store-site-backend-static.ak.epicgames.com`, `store.steampowered.com`
 - Subscriber counter: the public `www.youtube.com` page of the channel you type
 - Store: the app list and packages come from this repository through `raw.githubusercontent.com`, when you open the store or install an app
-- Kaşif: the pages you open, and the search engine you pick (DuckDuckGo unless you change it). Android's WebView may check addresses with Google Safe Browsing. Your provider and the sites still see your visit.
+- Internet: the pages you open, Google Translate when you ask for a translation, and the search engine you pick (DuckDuckGo unless you change it). Android's WebView may check addresses with Google Safe Browsing. Your provider and the sites still see your visit.
 - Updates: `api.github.com` about every 12 hours, and a download from `github.com` only when you ask for it. The about page also reads the donation link from `raw.githubusercontent.com`.
 - AI: only if you enter **your own** API key and ask something. The key is kept in WinKaroid's private folder on the phone and is sent only to the service you chose. This repository and the APK contain no API keys.
 

@@ -2,7 +2,7 @@
 //! görünüm eklenemediğinden sayfa, etkinliğe bağlı ayrı bir pencerede durur. Çubuklar, adres, ayarlar,
 //! izleyici listesi ve silme Rust tarafındadır.
 use crate::activity::on_ui;
-use crate::jni::{i, l, z, Env, Obj};
+use crate::jni::{f, i, l, z, Env, Obj};
 use crate::log;
 use crate::render::Msg;
 use crate::store::{self, context, lock};
@@ -56,7 +56,7 @@ fn tell(id: u32, kind: u32, n: u32, text: &str) {
     if id != CUR.load(Ordering::Relaxed) {
         return;
     }
-    store::render(Msg::Ui(Event::Web(WebNews { kind, n, text: text.chars().take(4000).collect() })));
+    store::render(Msg::Ui(Event::Web(WebNews { kind, n, text: text.chars().take(8000).collect() })));
 }
 fn has(c: char) -> bool {
     lock(&OPTIONS).contains(c)
@@ -107,7 +107,6 @@ fn act(e: &Env, c: WebCmd) -> Option<()> {
             let all = lock(&PAGES).clone();
             for p in all {
                 options(e, p.view as Obj);
-                night(e, p.view as Obj);
             }
             Some(())
         }
@@ -125,6 +124,8 @@ fn act(e: &Env, c: WebCmd) -> Option<()> {
             Some(())
         }
         WebCmd::Share(u) => share(e, &u),
+        WebCmd::Script(js) => script(e, &js),
+        WebCmd::Shot(k) => shot(e, k),
         WebCmd::Download(u) => download(e, &u),
         c => {
             let Some((_, v)) = page() else { return Some(()) };
@@ -205,20 +206,37 @@ fn state(e: &Env, id: u32) -> Option<()> {
     nav(e, id, v);
     Some(())
 }
-/// Gece görünümü: açık zeminli sayfanın renkleri çevrilir, resimler çevrilmez.
-fn night(e: &Env, v: Obj) {
-    const CSS: &str = "html{background:#fff;filter:invert(.91) hue-rotate(180deg)!important}img,video,picture,canvas,iframe,svg image{filter:invert(1) hue-rotate(180deg)!important}";
-    let js = if has('n') {
-        format!("(function(){{var d=document,i='wk-gece';if(d.getElementById(i)||!d.body)return;var c=getComputedStyle(d.body).backgroundColor.match(/[\\d.]+/g);if(c&&(c.length<4||+c[3]>0)&&+c[0]+ +c[1]+ +c[2]<330)return;var s=d.createElement('style');s.id=i;s.textContent='{CSS}';d.documentElement.appendChild(s)}})()")
-    } else {
-        "(function(){var s=document.getElementById('wk-gece');if(s)s.remove()})()".into()
-    };
-    e.call(WEB, v, "evaluateJavascript", "(Ljava/lang/String;Landroid/webkit/ValueCallback;)V", &[l(e.str(&js)), l(std::ptr::null_mut())]);
+/// Sayfanın küçük resmi; sekme listesinde görünür.
+fn shot(e: &Env, slot: u8) -> Option<()> {
+    const BMP: &str = "android/graphics/Bitmap";
+    const CANVAS: &str = "android/graphics/Canvas";
+    let (_, v) = page()?;
+    let size = |n| e.int(VIEW, v, n, "()I", &[]).filter(|x| *x > 0);
+    let (vw, vh) = (size("getWidth")?, size("getHeight")?);
+    let (w, h) = (360, (360.0 * vh as f32 / vw as f32).min(520.0) as i32);
+    let argb = e.static_obj("android/graphics/Bitmap$Config", "ARGB_8888", "Landroid/graphics/Bitmap$Config;")?;
+    let b = e.call_static(BMP, "createBitmap", "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;", &[i(w), i(h), l(argb)])?;
+    let c = e.new(CANVAS, "(Landroid/graphics/Bitmap;)V", &[l(b)])?;
+    let k = w as f32 / vw as f32;
+    e.call(CANVAS, c, "drawColor", "(I)V", &[i(-1)]);
+    e.call(CANVAS, c, "scale", "(FF)V", &[f(k), f(k)]);
+    let scroll = |n| e.int(VIEW, v, n, "()I", &[]).unwrap_or(0) as f32;
+    e.call(CANVAS, c, "translate", "(FF)V", &[f(-scroll("getScrollX")), f(-scroll("getScrollY"))]);
+    e.call(VIEW, v, "draw", "(Landroid/graphics/Canvas;)V", &[l(c)])?;
+    let image = crate::sys::pixels(e, b).map(|(w, h, rgba)| karo_core::Image { w, h, rgba });
+    e.call(BMP, b, "recycle", "()V", &[]);
+    store::render(Msg::Ui(Event::MiniImage { slot, id: 0, image }));
+    Some(())
 }
-
+fn script(e: &Env, js: &str) -> Option<()> {
+    let (_, v) = page()?;
+    e.call(WEB, v, "evaluateJavascript", "(Ljava/lang/String;Landroid/webkit/ValueCallback;)V", &[l(e.str(js)), l(std::ptr::null_mut())])?;
+    Some(())
+}
 fn options(e: &Env, v: Obj) -> Option<()> {
     let s = e.obj(WEB, v, "getSettings", "()Landroid/webkit/WebSettings;", &[])?;
     e.call(SET, s, "setJavaScriptEnabled", "(Z)V", &[z(has('j'))]);
+    e.call(SET, s, "setBlockNetworkImage", "(Z)V", &[z(has('i'))]);
     let zoom = ('1'..='5').zip([80, 100, 120, 140, 170]).find(|x| has(x.0)).map_or(100, |x| x.1);
     e.call(SET, s, "setTextZoom", "(I)V", &[i(zoom)]);
     let ua = agent(&lock(&AGENT), has('d'));
@@ -649,19 +667,12 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageFinished(en
     set_url(id, &u);
     tell(id, 1, 0, &u);
     nav(&e, id, v);
-    e.scope(|| {
-        if has('n') {
-            night(&e, v);
-        }
-        settle(&e)
-    });
+    e.scope(|| settle(&e));
 }
 #[no_mangle]
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageCommitVisible(env: *mut JNIEnv, _: Obj, v: Obj, _: Obj) {
     let e = Env(env);
-    if has('n') {
-        e.scope(|| night(&e, v));
-    }
+    tell(who(&e, v).unwrap_or(0), 13, 0, "");
 }
 #[no_mangle]
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_doUpdateVisitedHistory(env: *mut JNIEnv, _: Obj, v: Obj, _: Obj, _: u8) {
@@ -746,4 +757,17 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onShowFileChoos
         e.drop_global(c as Obj);
     }
     went as u8
+}
+/// Site simgesi: 32x32'ye küçültülüp uygulamaya verilir.
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onReceivedIcon(env: *mut JNIEnv, _: Obj, v: Obj, icon: Obj) {
+    let e = Env(env);
+    e.scope(|| {
+        let argb = e.static_obj("android/graphics/Bitmap$Config", "ARGB_8888", "Landroid/graphics/Bitmap$Config;")?;
+        let c = e.obj("android/graphics/Bitmap", icon, "copy", "(Landroid/graphics/Bitmap$Config;Z)Landroid/graphics/Bitmap;", &[l(argb), z(false)])?;
+        let c = e.call_static("android/graphics/Bitmap", "createScaledBitmap", "(Landroid/graphics/Bitmap;IIZ)Landroid/graphics/Bitmap;", &[l(c), i(32), i(32), z(true)])?;
+        let (_, _, rgba) = crate::sys::pixels(&e, c)?;
+        tell(who(&e, v)?, 11, 0, &karo_core::mini::b64(&rgba));
+        Some(())
+    });
 }

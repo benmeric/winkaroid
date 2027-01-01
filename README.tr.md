@@ -16,7 +16,7 @@
 
 Windows Phone'un karolarını çok seviyordum ama Android'den de vazgeçemiyordum, ikisini birleştirdim. WinKaroid, Rust ile yazılmış bir
 ana ekran: dönen ve olan biteni gösteren karolar, bir kaydırma uzakta uygulama listesi ve tek karoya kadar değiştirilebilen
-bir görünüm. Uygulamanın tamamı yaklaşık 6,5 MB. Reklam yok, hesap yok, kilitli özellik yok.
+bir görünüm. Uygulamanın tamamı yaklaşık 6,6 MB. Reklam yok, hesap yok, kilitli özellik yok.
 
 <p align="center"><img src="docs/demo.webp" alt="Dönen karolar, değişen temalar, uygulama listesi ve sol sayfa" width="300"></p>
 
@@ -24,15 +24,15 @@ bir görünüm. Uygulamanın tamamı yaklaşık 6,5 MB. Reklam yok, hesap yok, k
 <img src="docs/customise.jpg" alt="Karo düzenleme, galeri ve renk düzenleri" width="100%">
 
 ## Mağaza
-<img src="docs/store.jpg" alt="Mağaza, Kaşif'in başlangıcı, menüsü ve sekmeleri" width="100%">
+<img src="docs/store.jpg" alt="Mağaza, İnternet, Fotoğraflar ve Hesap Makinesi" width="100%">
 
 Lumia günlerindeki mağaza geri döndü; içinde Rust ile yazılmış küçük uygulamalar var. Bunlar **APK değildir**: her biri imzalı bir
-WebAssembly paketidir ve WinKaroid'in içinde çalışır. Dosyalarını, kişilerini ve bildirimlerini göremez; internete ancak mağaza
-sayfasında yazıyorsa çıkar.
+WebAssembly paketidir ve WinKaroid'in içinde çalışır. Dosyalarını, kişilerini ve bildirimlerini göremez; internete ve fotoğraflarına ancak mağaza
+sayfasında yazıyorsa erişir.
 
-İlk uygulama **Kaşif**, iz bırakmayan bir tarayıcı. Adres çubuğu alttadır. Bilinen reklam ve izleme adreslerini engeller, yalnız şifreli
-sayfaları açar, kırmızı düğme geçmişi, çerezleri ve önbelleği siler. En çok 8 sekme, bağlantı menüsü, sayfada bul, gece görünümü,
-masaüstü görünümü, dosya indirme ve yükleme, tam ekran video vardır. Sayfaları Android'in WebView'i çizer, gerisi Rust'tır.
+- **İnternet**: Windows Phone havasında, iz bırakmayan tarayıcı. Sık kullanılan siteler karolarda, adres çubuğu altta, 8 sekmeye kadar küçük resimli sekmeler. Eklentileri içindedir: reklam engelleyici, çerez sorularını gizleme, koyu sayfalar, veri tasarrufu ve diğerleri; ayrıca okuma görünümü ve çeviri. Kırmızı düğme her şeyi siler. Sayfaları Android'in WebView'i çizer. Yerleşik VPN yoktur: WinKaroid'in sunucusu olmadığından telefonun kendi VPN'ini gösterir ve ayarını açar.
+- **Fotoğraflar**: aylara ve albümlere ayrılmış karolar, iki parmakla büyütme, kopya üzerinde kırpma, çevirme, ışık, renk ve filtreler. İzni ilk açılışta Android sorar. İnternete çıkamaz.
+- **Hesap Makinesi**: standart, bilimsel ve programcı tuşları, geçmiş, birim ve para çevirici.
 
 ## Pil
 WinKaroid yalnız bir şey hareket ederken çizer. **Tasarruf modunda** karolar durur, efektler ve arka plan yenilemeleri kapanır, saatlerde
@@ -87,7 +87,7 @@ WinKaroid'in kendi sunucusu yoktur. Bağlandığı yerler:
 - Hava ve şehir arama: `api.open-meteo.com`, `geocoding-api.open-meteo.com`; yanıt vermezse `api.met.no`. Yalnız seçilen şehrin koordinatı gider.
 - Güncelleme: `api.github.com` (yaklaşık 12 saatte bir) ve yalnız sen istersen `github.com` indirmesi; hakkında sayfası açılınca bağış adresi için `raw.githubusercontent.com`
 - Mağaza: liste ve paketler bu depodan, `raw.githubusercontent.com` üzerinden; yalnız mağazayı açınca ya da uygulama yükleyince
-- Kaşif: açtığın sayfalar ve seçtiğin arama motoru (değiştirmezsen DuckDuckGo). Android'in WebView'i adresleri Google Güvenli Tarama ile denetleyebilir
+- İnternet: açtığın sayfalar, istersen Google Çeviri, ve seçtiğin arama motoru (değiştirmezsen DuckDuckGo). Android'in WebView'i adresleri Google Güvenli Tarama ile denetleyebilir
 - Kurlar: `api.frankfurter.dev`
 - Haberler: sol sayfa açılınca ya da manşet kutusu eklenmişse, ayarlarda açık olan kaynakların RSS adresleri ve haber resimleri
 - Depremler: `servisnet.afad.gov.tr` (sol sayfadaki kart ya da deprem kutusu açıksa)

@@ -13,6 +13,8 @@ pub enum Tex {
     News(u8),
     /// Başka uygulamaların widget'ları
     Host(u8),
+    /// Mağaza uygulamasının resimleri
+    Mini(u8),
 }
 
 #[repr(C)]

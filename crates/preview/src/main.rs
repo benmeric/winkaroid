@@ -894,7 +894,7 @@ fn main() {
     s.run(1.0);
     s.shot("04b-hava-hatasi");
     // Telefonda ağ var ama WinKaroid'e kapalı: uyarı çıkar, dokununca izin sayfası açılır.
-    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false }));
+    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false, vpn: false }));
     s.run(0.2);
     s.app.event(Event::Http { tag: 0, body: Err("java.net.UnknownHostException: Unable to resolve host".into()) });
     s.run(0.3);
@@ -1144,7 +1144,7 @@ fn main() {
 /// 4.2: Hakkında sayfası, bağış düğmesi ve güncelleme akışı
 fn about42(s: &mut Sim) {
     use karo_core::update::{self, Stage};
-    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false }));
+    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false, vpn: false }));
     s.app.event(Event::Home);
     s.log.clear();
     s.run(1.5);
@@ -1203,7 +1203,7 @@ fn about42(s: &mut Sim) {
 fn showcase(s: &mut Sim) {
     use karo_core::update;
     s.app.event(Event::SystemEnglish(true));
-    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false }));
+    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false, vpn: false }));
     s.app.city = Some(("London, United Kingdom".into(), 51.5, -0.12));
     s.setting(Set::Pick(app::Pick::Ime, 0));
     s.app.event(Event::Http { tag: 0, body: Ok(weather(61)) });
@@ -1424,7 +1424,7 @@ fn style43(s: &mut Sim) {
 /// Tanıtım görselleri için dolu ana sayfalar (uydurma verilerle)
 fn posters(s: &mut Sim) {
     use app::Pick;
-    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false }));
+    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false, vpn: false }));
     s.app.city = Some(("İstanbul".into(), 41.0, 29.0));
     s.app.event(Event::Http { tag: 0, body: Ok(weather(61)) });
     s.app.event(Event::Photos(vec![picture(768, 500, 1.0), picture(600, 768, 2.0), picture(700, 700, 3.0)]));
@@ -1466,7 +1466,7 @@ fn live(s: &mut Sim, secs: f64) -> (u32, f64) {
 fn saver44(s: &mut Sim) {
     use app::{Pick, Flag};
     use karo_core::power::{Probe, Why};
-    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false }));
+    s.app.event(Event::Net(NetState { up: true, wifi: true, valid: true, blocked: false, saver: false, vpn: false }));
     s.app.city = Some(("İstanbul".into(), 41.0, 29.0));
     s.app.event(Event::Http { tag: 0, body: Ok(weather(61)) });
     s.app.event(Event::Photos(vec![picture(768, 500, 1.0), picture(600, 768, 2.0), picture(700, 700, 3.0)]));
@@ -1584,7 +1584,7 @@ fn news(kind: u32, n: u32, t: &str) -> Event {
     Event::Web(karo_core::mini::WebNews { kind, n, text: t.into() })
 }
 fn page(s: &mut Sim, url: &str, title: &str, blocked: u32) {
-    for e in [news(0, 0, url), news(3, 0, title), news(4, blocked, ""), news(5, 1, ""), news(2, 100, ""), news(1, 0, url)] {
+    for e in [news(0, 0, url), news(3, 0, title), news(4, blocked, ""), news(5, 1, ""), news(2, 100, ""), news(13, 0, ""), news(1, 0, url)] {
         s.app.event(e);
     }
     s.run(0.4);
@@ -1592,212 +1592,20 @@ fn page(s: &mut Sim, url: &str, title: &str, blocked: u32) {
 fn placed(s: &Sim) -> Option<[i32; 4]> {
     s.log.iter().rev().find_map(|a| if let Action::Web(karo_core::mini::WebCmd::Place(p)) = a { Some(*p) } else { None }).flatten()
 }
-
-/// Mağaza, kurma, çalışan tarayıcı
-fn shop50(s: &mut Sim) {
-    use app::ShopAct as Do;
-    use karo_core::mini::{WebCmd, SHOP};
-    let store = concat!(env!("CARGO_MANIFEST_DIR"), "/../../store");
-    let file = |n: &str| std::fs::read_to_string(format!("{store}/{n}")).expect("önce: cargo run --release -p karo-pack -- magaza");
-    assert!(s.app.pinned(SHOP));
-    s.app.place_for_test(SHOP);
-    s.app.start.to(99999.0);
-    s.run(1.0);
-    s.shot("s01-ana-sayfa");
-    s.app.open(Page::Store);
+fn pack(n: &str) -> String {
+    std::fs::read_to_string(format!("{}/../../store/{n}", env!("CARGO_MANIFEST_DIR"))).expect("önce: cargo run --release -p karo-pack -- magaza")
+}
+fn install(s: &mut Sim, id: &str) {
+    s.app.shop.pick = id.into();
+    s.setting(Set::Shop(app::ShopAct::Get));
+    s.app.event(Event::Http { tag: 23, body: Ok(pack(&format!("{id}.wka"))) });
     s.run(0.1);
-    s.app.event(Event::Http { tag: 22, body: Err("HTTP 404".into()) });
-    s.run(0.6);
-    s.shot("s03-acilmadi");
-    s.press(Set::Shop(Do::Load));
-    s.app.event(Event::Http { tag: 22, body: Ok(file("catalog.json")) });
+}
+fn launch(s: &mut Sim, id: &str) {
+    s.app.shop.pick = id.into();
+    s.setting(Set::Shop(app::ShopAct::Run));
     s.run(0.8);
-    s.shot("s04-magaza");
-    s.swipe((900.0, 1700.0), (300.0, 1710.0), 0.15, true);
-    s.run(0.8);
-    assert_eq!(s.app.shop.tab, 1);
-    s.shot("s05-uygulamalar");
-    s.swipe((300.0, 1700.0), (900.0, 1710.0), 0.15, true);
-    s.run(0.8);
-    s.press(Set::Shop(Do::Show(0, 0)));
-    let asked: Vec<(u8, String)> = s.log.iter().filter_map(|a| if let Action::NewsImage { slot, url } = a { Some((*slot, url.clone())) } else { None }).collect();
-    assert_eq!(asked.len(), 3);
-    for (slot, url) in asked {
-        let f = format!("{store}/{}", url.rsplit('/').next().unwrap()).replace(".jpg", ".png");
-        let image = Some(png_image(&f).unwrap_or_else(|| picture(360, 780, slot as f32)));
-        s.app.event(Event::NewsImage { slot, url, image });
-    }
-    s.run(0.8);
-    s.shot("s06-ayrinti");
-    // Değiştirilmiş paket kurulmaz.
-    let good = file("kasif.wka");
-    for bad in [good.replacen("Sekmeli", "Sekmelj", 1), "<html>".into()] {
-        s.press(Set::Shop(Do::Get));
-        s.run(0.2);
-        s.app.event(Event::Http { tag: 23, body: Ok(bad) });
-        s.run(0.2);
-        assert!(s.app.shop.have.is_empty() && !s.app.shop.err.is_empty());
-    }
-    s.press(Set::Shop(Do::Get));
-    s.run(0.5);
-    s.app.event(Event::Http { tag: 23, body: Ok(good.clone()) });
-    s.run(0.8);
-    s.shot("s09-yuklendi");
-    s.press(Set::Shop(Do::Pin));
-    s.app.event(Event::Home);
-    s.run(2.5);
-    s.app.start.to(99999.0);
-    s.run(1.0);
-    s.shot("s12-karolar");
-    let u = s.app.tiles.iter().find(|t| t.app() == Some("karo:u:kasif")).unwrap().uid;
-    s.poke(Hit::Tile(u));
-    s.run(1.0);
-    s.shot("s13-baslangic");
-    assert!(s.app.in_mini());
-    dp(s, 180.0, 270.0);
-    s.run(0.6);
-    assert!(s.app.input.is_some(), "adres kutusu açılmalı");
-    s.write("ornek.org");
-    s.shot("s14-adres");
-    s.log.clear();
-    s.key(app::Key::Enter);
-    s.run(1.0);
-    let has = |s: &Sim, c: WebCmd| s.log.contains(&Action::Web(c));
-    assert!(has(s, WebCmd::Tab(1)) && has(s, WebCmd::Load("https://ornek.org".into())), "{:?}", s.log);
-    s.app.event(news(0, 0, "https://ornek.org/"));
-    s.app.event(news(2, 45, ""));
-    s.run(0.4);
-    s.shot("s15-yukleniyor");
-    page(s, "https://ornek.org/", "Örnek Alan", 7);
-    s.run(0.6);
-    s.shot("s16-sayfa");
-    let full = placed(s).expect("web penceresi");
-    println!("web yeri: {full:?}");
-    assert!(full[1] > 60 && full[2] == W as i32 && full[1] + full[3] <= H as i32);
-    // Menü açılınca sayfa kısalır ama görünür kalır.
-    dp(s, -28.0, -29.0);
-    s.shot("s17-menu");
-    let cut = placed(s).unwrap();
-    assert!(cut[3] < full[3] && cut[1] == full[1]);
-    // Gece görünümü menüden
-    s.log.clear();
-    dp(s, 100.0, -58.0 - 404.0 + 90.0 + 46.0 + 20.0);
-    assert!(s.log.iter().any(|a| matches!(a, Action::Web(WebCmd::Options(o)) if o.contains('n'))), "{:?}", s.log);
-    s.app.event(Event::Back);
-    s.run(0.3);
-    assert_eq!(placed(s), Some(full));
-    // Bağlantıya basılı tut: yeni sekme
-    s.app.event(news(10, 0, "https://tr.wikipedia.org/wiki/Karo"));
-    s.run(0.3);
-    s.shot("s18-baglanti");
-    s.log.clear();
-    dp(s, 100.0, -58.0 - 268.0 + 68.0 + 22.0);
-    assert!(has(s, WebCmd::Tab(2)) && has(s, WebCmd::Load("https://tr.wikipedia.org/wiki/Karo".into())), "{:?}", s.log);
-    page(s, "https://tr.wikipedia.org/wiki/Karo", "Karo - Vikipedi", 0);
-    dp(s, -78.0, -29.0);
-    s.shot("s19-sekmeler");
-    assert_eq!(placed(s), None);
-    dp(s, 90.0, 180.0);
-    assert!(has(s, WebCmd::Tab(1)) && placed(s).is_some());
-    // Ana sayfaya dönünce gizlenir, geri gelince aynı sayfa durur.
-    s.log.clear();
-    s.app.event(Event::Home);
-    s.run(1.0);
-    assert!(has(s, WebCmd::Place(None)));
-    s.app.start.to(99999.0);
-    s.run(1.0);
-    s.poke(Hit::Tile(u));
-    s.run(1.0);
-    assert_eq!(placed(s), Some(full));
-    // Tam ekran video telefonu yan çevirir, sonra geri döner.
-    s.app.event(Event::Resize { w: H as f32, h: W as f32, density: 2.75, top: 80.0, bottom: 0.0 });
-    s.run(0.5);
-    s.app.event(Event::Resize { w: W as f32, h: H as f32, density: 2.75, top: 80.0, bottom: 0.0 });
-    s.run(0.5);
-    assert!(s.app.in_mini() && placed(s) == Some(full) && !s.app.mini_dead());
-    // Hata ve indirme
-    s.app.event(news(8, 0, "net::ERR_NAME_NOT_RESOLVED"));
-    s.run(0.3);
-    s.shot("s20-hata");
-    page(s, "https://ornek.org/", "Örnek Alan", 7);
-    s.app.event(news(7, 0, "https://ornek.org/kitap.pdf"));
-    s.run(0.3);
-    s.shot("s21-indir");
-    s.app.event(Event::Back);
-    s.run(0.3);
-    let (k, _) = live(s, 5.0);
-    println!("tarayıcı boşta: 5 sn'de {k} kare");
-    assert!(k < 12, "{k}");
-    // Önce sayfada geri, sonra sekme kapanır, son sekmede hepsi silinir.
-    s.log.clear();
-    s.app.event(Event::Back);
-    s.run(0.2);
-    assert!(has(s, WebCmd::Back), "{:?}", s.log);
-    s.app.event(news(5, 0, ""));
-    s.app.event(Event::Back);
-    s.run(0.3);
-    assert!(has(s, WebCmd::Close(1)));
-    dp(s, 90.0, 180.0);
-    dp(s, 34.0, -29.0);
-    s.shot("s22-siliniyor");
-    s.run(1.0);
-    assert!(has(s, WebCmd::Erase));
-    dp(s, -34.0, -29.0);
-    s.shot("s23-ayarlar");
-    s.app.event(Event::Back);
-    s.run(0.2);
-    s.app.event(Event::Back);
-    s.run(1.0);
-    assert!(s.app.stack.is_empty());
-    s.app.shop.pick = "kasif".into();
-    s.setting(Set::Go(Page::Goods));
-    s.run(0.8);
-    s.press(Set::Shop(Do::Remove));
-    s.run(0.3);
-    assert_eq!(s.app.shop.have.len(), 1);
-    s.press(Set::Shop(Do::Remove));
-    s.run(0.5);
-    assert!(s.app.shop.have.is_empty() && !s.app.pinned("karo:u:kasif") && s.app.app("karo:u:kasif").is_none());
-    // 5.0'dan gelen telefonda eski uygulamalar ve karoları gider, yarım web oturumu silinir.
-    let saved: HashMap<String, String> = HashMap::from([
-        ("magaza".into(), "katla silgi kasif".into()), ("uyg-katla".into(), good.clone()), ("uyg-silgi".into(), good.clone()), ("uyg-kasif".into(), good.clone()), ("web".into(), "1".into()),
-        ("duzen".into(), "karo 1\nT\t2x2\t0\t0\tkaro:u:silgi\nT\t2x2\t2\t0\tkaro:u:kasif\n".into()),
-    ]);
-    let b = App::new(&|n| saved.get(n).cloned());
-    assert_eq!((b.shop.have.len(), b.pinned("karo:u:silgi"), b.pinned("karo:u:kasif")), (1, false, true));
-    assert!(b.actions.contains(&Action::Web(WebCmd::Erase)) && b.actions.contains(&Action::Save("magaza", "kasif".into())));
-    // Rastgele dokunuş: uygulama durmamalı, WinKaroid çökmemeli.
-    s.setting(Set::Shop(Do::Get));
-    s.app.event(Event::Http { tag: 23, body: Ok(good) });
-    let mut q = 12345u32;
-    let mut rnd = |n: u32| {
-        q ^= q << 13;
-        q ^= q >> 17;
-        q ^= q << 5;
-        q % n
-    };
-    for k in 0..900 {
-        if !s.app.in_mini() {
-            s.app.shop.pick = "kasif".into();
-            s.setting(Set::Shop(Do::Run));
-            s.run(0.5);
-            assert!(s.app.in_mini());
-        }
-        let p = (rnd(W as u32) as f32, rnd(H as u32) as f32);
-        match rnd(9) {
-            0 => s.app.event(Event::Back),
-            1 | 2 => s.app.event(news(rnd(13), rnd(200), ["", "https://a.b/c?d=e", "x", "https://uzun.ornek.com.tr/ğ"][rnd(4) as usize])),
-            3 if s.app.input.is_some() => {
-                s.write("deneme.com");
-                s.key(app::Key::Enter);
-            }
-            4 => s.swipe(p, (rnd(W as u32) as f32, rnd(H as u32) as f32), 0.06, true),
-            _ => s.tap(p.0, p.1),
-        }
-        s.run(0.05);
-        assert!(!s.app.mini_dead(), "durdu (adım {k})");
-    }
-    s.shot("s30-rastgele");
+    assert!(s.app.in_mini(), "{id} açılmadı");
 }
 fn png_image(f: &str) -> Option<Image> {
     let mut r = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(f).ok()?)).read_info().ok()?;
@@ -1806,67 +1614,450 @@ fn png_image(f: &str) -> Option<Image> {
     let rgba = if i.color_type == png::ColorType::Rgb { b.chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect() } else { b };
     Some(Image { w: i.width, h: i.height, rgba })
 }
+/// Renkli örnek manzara: gökyüzü, güneş, üç sıra tepe
+fn scenic(w: u32, h: u32, seed: u32) -> Image {
+    const SKY: [[u32; 5]; 8] = [
+        [0x2b5876, 0xf7c59f, 0x8d99ae, 0x4a5568, 0x1f2937], [0x3f86c8, 0xd7ecf7, 0x7fa99b, 0x4f7f52, 0x2f4f33], [0x41295a, 0xf2709c, 0x7b4b82, 0x47305c, 0x231a36],
+        [0x1e3c72, 0x8fd3f4, 0x5b7fa6, 0x33557a, 0x1b2f49], [0xe96443, 0xffe29a, 0xc26a4a, 0x86402f, 0x4a221b], [0x0f2027, 0x4b79a1, 0x35566b, 0x203a4a, 0x101f29],
+        [0x56ab2f, 0xe8f8c8, 0x7fb069, 0x4f7d3a, 0x2d4a22], [0x757f9a, 0xf1e4d8, 0x9aa0ae, 0x6b7080, 0x40444f],
+    ];
+    let p = SKY[(seed * 5 % 8) as usize];
+    let c = |x: u32| [(x >> 16) as f32, (x >> 8 & 255) as f32, (x & 255) as f32];
+    let s = seed as f32;
+    let (sx, sy) = (0.2 + (s * 0.37).fract() * 0.6, 0.18 + (s * 0.61).fract() * 0.22);
+    let mut v = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, t) = (x as f32 / w as f32, y as f32 / h as f32);
+            let mut o = [0.0f32; 3];
+            let f = (t / 0.75).min(1.0);
+            for i in 0..3 {
+                o[i] = c(p[0])[i] + (c(p[1])[i] - c(p[0])[i]) * f;
+            }
+            let d = ((u - sx) * w as f32 / h as f32).hypot(t - sy);
+            let g = if d < 0.055 { 1.0 } else { (0.35 - d * 1.1).max(0.0) };
+            for i in 0..3 {
+                o[i] += (c(0xfff2d0)[i] - o[i]) * g;
+            }
+            for k in 0..3 {
+                let q = 0.52 + k as f32 * 0.14 - 0.07 * ((u * (4.0 + k as f32) + s * 1.3 + k as f32 * 2.0).sin() + 0.45 * (u * 11.0 + s).sin());
+                if t > q {
+                    let m = (1.0 - (t - q) * 0.9).max(0.4);
+                    o = c(p[2 + k]).map(|z| z * m);
+                }
+            }
+            v.extend([o[0] as u8, o[1] as u8, o[2] as u8, 255]);
+        }
+    }
+    Image { w, h, rgba: v }
+}
+/// Örnek arşiv: çizilmiş manzaralar
+const PHOTOS: i64 = 64;
+fn archive(tr: bool) -> String {
+    let albums = if tr { ["Kamera", "Ekran görüntüleri", "WhatsApp", "İndirilenler"] } else { ["Camera", "Screenshots", "Chats", "Download"] };
+    (0..PHOTOS).map(|i| {
+        let video = i % 11 == 5;
+        let date = 1_798_800_000 - i * 86_400 * 2 - i * 977;
+        let (w, h) = if i % 3 == 0 { (3000, 4000) } else { (4000, 3000) };
+        format!("{}\t{}\t{date}\t{w}\t{h}\t{}\t{}\t{}\tIMG_{i:04}.jpg\n", 500 + i, if video { 3 } else { 1 }, if video { 63_000 + i * 1000 } else { 0 }, 2_400_000 + i * 31_000, albums[(i % 7).min(3) as usize])
+    }).collect()
+}
+fn sample(id: i64, side: u32, ops: &str) -> Image {
+    let side = side.min(900);
+    let (w, h) = if (id - 500) % 3 == 0 { (side * 3 / 4, side) } else { (side, side * 3 / 4) };
+    karo_core::pix::apply(scenic(w, h, id as u32), ops)
+}
+/// Uygulamanın fotoğraf ve önizleme isteklerini karşılar.
+fn serve(s: &mut Sim, secs: f64) {
+    let end = s.t + secs;
+    while s.t < end {
+        s.run(0.05);
+        for a in std::mem::take(&mut s.log) {
+            match &a {
+                Action::Media(karo_core::mini::MediaCmd::Load(slot, id, side, ops)) => {
+                    let image = Some(sample(*id, *side, ops));
+                    s.app.event(Event::MiniImage { slot: *slot, id: *id, image });
+                }
+                Action::Web(karo_core::mini::WebCmd::Shot(slot)) => s.app.event(Event::MiniImage { slot: *slot, id: 0, image: png_image(&format!("/tmp/shot{}.png", (*slot as u32).saturating_sub(20) % 4)).or_else(|| Some(picture(360, 480, *slot as f32))) }),
+                _ => s.log.push(a),
+            }
+        }
+    }
+}
+
+/// Mağaza ve içindeki uygulamalar
+fn shop50(s: &mut Sim) {
+    use app::ShopAct as Do;
+    use karo_core::mini::{MediaCmd, WebCmd, SHOP};
+    assert!(s.app.pinned(SHOP));
+    s.app.open(Page::Store);
+    s.run(0.1);
+    s.app.event(Event::Http { tag: 22, body: Ok(pack("catalog.json")) });
+    s.run(0.8);
+    s.shot("s04-magaza");
+    s.swipe((900.0, 1700.0), (300.0, 1710.0), 0.15, true);
+    s.run(0.8);
+    assert_eq!(s.app.shop.tab, 1);
+    s.swipe((300.0, 1700.0), (900.0, 1710.0), 0.15, true);
+    s.run(0.8);
+    for (i, n) in ["internet", "fotograf", "hesap"].iter().enumerate() {
+        s.app.tap(Hit::Set(Set::Shop(Do::Show(0, i as u8))));
+        s.run(0.5);
+        assert_eq!(s.app.shop.pick, *n);
+        s.shot(&format!("s06-{n}"));
+        s.app.event(Event::Back);
+    }
+    s.app.shop.pick = "internet".into();
+    let good = pack("internet.wka");
+    for bad in [good.replacen("Windows", "Windovs", 1), pack("hesap.wka"), "<html>".into()] {
+        s.setting(Set::Shop(Do::Get));
+        s.app.event(Event::Http { tag: 23, body: Ok(bad) });
+        s.run(0.1);
+        assert!(s.app.shop.have.is_empty() && !s.app.shop.err.is_empty());
+    }
+    for n in ["internet", "fotograf", "hesap"] {
+        install(s, n);
+        s.setting(Set::Shop(Do::Pin));
+    }
+    s.app.event(Event::Home);
+    s.run(2.5);
+    s.app.start.to(99999.0);
+    s.run(1.0);
+    s.shot("s12-karolar");
+    calc_test(s);
+    photo_test(s);
+    net_test(s);
+    // Kaldırma
+    s.app.shop.pick = "internet".into();
+    s.setting(Set::Shop(Do::Remove));
+    assert_eq!(s.app.shop.have.len(), 3);
+    s.setting(Set::Shop(Do::Remove));
+    assert!(s.app.shop.have.len() == 2 && !s.app.pinned("karo:u:internet"));
+    // 5.1'den gelen telefonda eski tarayıcı gider.
+    let saved: HashMap<String, String> = HashMap::from([
+        ("magaza".into(), "kasif internet".into()), ("uyg-kasif".into(), good.clone()), ("uyg-internet".into(), good.clone()), ("web".into(), "1".into()),
+        ("duzen".into(), "karo 1\nT\t2x2\t0\t0\tkaro:u:kasif\nT\t2x2\t2\t0\tkaro:u:internet\n".into()),
+    ]);
+    let b = App::new(&|n| saved.get(n).cloned());
+    assert_eq!((b.shop.have.len(), b.pinned("karo:u:kasif"), b.pinned("karo:u:internet")), (1, false, true));
+    assert!(b.actions.contains(&Action::Web(WebCmd::Erase)) && b.actions.contains(&Action::Save("magaza", "internet".into())));
+    // Rastgele dokunuş: hiçbir uygulama durmamalı.
+    install(s, "internet");
+    let mut q = 12345u32;
+    let mut rnd = |n: u32| {
+        q ^= q << 13;
+        q ^= q >> 17;
+        q ^= q << 5;
+        q % n
+    };
+    for id in ["internet", "fotograf", "hesap"] {
+        for k in 0..700 {
+            if !s.app.in_mini() {
+                launch(s, id);
+                s.app.event(news(23, 1, ""));
+                s.app.event(news(20, 0, &archive(true)));
+            }
+            let p = (rnd(W as u32) as f32, rnd(H as u32) as f32);
+            match rnd(10) {
+                0 => s.app.event(Event::Back),
+                1 | 2 => s.app.event(news(rnd(25), rnd(70), ["", "https://a.b/c?d=e", "x", "5 0 0", "https://uzun.ornek.com.tr/ğ"][rnd(5) as usize])),
+                3 if s.app.input.is_some() => {
+                    s.write("deneme.com");
+                    s.key(app::Key::Enter);
+                }
+                4 => s.swipe(p, (rnd(W as u32) as f32, rnd(H as u32) as f32), 0.06, true),
+                5 => s.app.event(Event::Pinch(0.7 + rnd(60) as f32 / 100.0)),
+                _ => s.tap(p.0, p.1),
+            }
+            serve(s, 0.05);
+            assert!(!s.app.mini_dead(), "{id} durdu (adım {k})");
+        }
+        s.shot(&format!("s30-{id}"));
+        s.log.clear();
+        s.app.event(Event::Home);
+        s.run(0.8);
+    }
+    let _ = MediaCmd::List;
+}
+/// Hesap makinesi tuşu: alttaki 4x5 ızgarada (sütun, satır)
+fn calc_key(s: &mut Sim, c: usize, r: usize, top: f32) {
+    let low = s.app.h / 2.75 - s.app.bottom / 2.75 - 56.0 - 6.0;
+    let h = (low - top) / 5.0;
+    dp(s, 8.0 + (c as f32 + 0.5) * 94.0, top + (r as f32 + 0.5) * h);
+}
+fn calc_test(s: &mut Sim) {
+    launch(s, "hesap");
+    s.shot("h1-standart");
+    let low = s.app.h / 2.75 - s.app.bottom / 2.75 - 62.0;
+    let y0 = s.app.top / 2.75 + 94.0;
+    let top = y0 + (low - y0) * 0.27 + 44.0;
+    // 12 + 34 × 5 =
+    for (c, r) in [(0, 3), (1, 3), (3, 3), (2, 3), (0, 2), (3, 1), (1, 2)] {
+        calc_key(s, c, r, top);
+    }
+    s.shot("h2-yazarken");
+    calc_key(s, 3, 4, top);
+    s.shot("h3-sonuc");
+    let saved = s.app.shop.data.get("hesap").cloned().unwrap_or_default();
+    assert!(saved.contains(&karo_core::mini::b64("12+34×5\t182".as_bytes())), "geçmiş: {saved}");
+    for (k, n) in [(1, "bilimsel"), (1, "programci"), (1, "cevirici")] {
+        // Sıradaki başlığa dokun
+        let _ = k;
+        let hit = s.app.w * 0.86;
+        s.tap(hit, (s.app.top / 2.75 + 60.0) * 2.75);
+        s.run(0.4);
+        s.shot(&format!("h4-{n}"));
+    }
+    s.app.event(Event::Http { tag: 1, body: Ok(r#"{"base":"EUR","date":"2026-12-31","rates":{"USD":1.17,"TRY":52.4,"GBP":0.87,"JPY":183.0,"CHF":0.93}}"#.into()) });
+    dp(s, 40.0, 29.0 + 94.0 + 16.0);
+    s.run(0.5);
+    s.shot("h5-para");
+    s.app.event(Event::Home);
+    s.run(0.6);
+}
+fn photo_test(s: &mut Sim) {
+    use karo_core::mini::MediaCmd;
+    s.log.clear();
+    launch(s, "fotograf");
+    assert!(s.log.contains(&Action::Media(MediaCmd::List)));
+    s.app.event(news(23, 0, ""));
+    s.run(0.3);
+    s.shot("f0-izin");
+    dp(s, 180.0, 29.0 + 94.0 + 44.0 + 4.0 * 23.0 + 20.0);
+    assert!(s.log.contains(&Action::Media(MediaCmd::Permit)), "{:?}", s.log);
+    s.app.event(news(23, 1, ""));
+    s.app.event(news(20, 0, &archive(true)));
+    serve(s, 1.5);
+    s.shot("f1-tumu");
+    s.swipe((500.0, 1700.0), (500.0, 500.0), 0.15, true);
+    serve(s, 3.0);
+    s.shot("f2-kaydi");
+    let (k, _) = live(s, 4.0);
+    println!("fotoğraflar boşta: 4 sn'de {k} kare");
+    assert!(k < 12);
+    dp(s, 200.0, 90.0 - 29.0 + 25.0);
+    serve(s, 1.5);
+    s.shot("f3-albumler");
+    dp(s, 90.0, 220.0);
+    serve(s, 1.5);
+    s.shot("f4-album");
+    dp(s, 60.0, 29.0 + 98.0 + 44.0 + 40.0);
+    serve(s, 1.2);
+    s.shot("f5-tam");
+    s.swipe((800.0, 1100.0), (200.0, 1110.0), 0.12, true);
+    serve(s, 1.0);
+    s.shot("f6-sonraki");
+    for _ in 0..8 {
+        s.app.event(Event::Pinch(1.1));
+    }
+    serve(s, 0.4);
+    s.shot("f7-buyuk");
+    s.app.event(Event::Back);
+    s.run(0.2);
+    s.log.clear();
+    let bar = -28.0;
+    dp(s, 196.0 - 42.0, bar);
+    serve(s, 1.0);
+    s.shot("f8-duzenle");
+    dp(s, 90.0, bar - 28.0 - 132.0 + 20.0 + 0.0);
+    dp(s, 196.0 + 120.0, -56.0 - 18.0);
+    serve(s, 0.4);
+    dp(s, 232.0, -56.0 - 132.0 + 20.0);
+    serve(s, 1.0);
+    s.shot("f9-filtre");
+    dp(s, 232.0, bar);
+    assert!(s.log.iter().any(|a| matches!(a, Action::Media(MediaCmd::Save(_, o)) if !o.is_empty())), "{:?}", s.log);
+    s.app.event(news(22, 1, ""));
+    s.run(0.3);
+    for _ in 0..6 {
+        s.app.event(Event::Back);
+        s.run(0.2);
+    }
+    assert!(s.app.stack.last() != Some(&Page::Run));
+    s.app.event(Event::Home);
+    s.run(0.6);
+}
+fn net_test(s: &mut Sim) {
+    use karo_core::mini::WebCmd;
+    launch(s, "internet");
+    s.shot("i1-baslangic");
+    dp(s, -22.0, -28.0);
+    s.run(0.4);
+    s.shot("i2-menu");
+    dp(s, -22.0, -28.0);
+    dp(s, 100.0, -28.0);
+    assert!(s.app.input.is_some(), "adres kutusu açılmalı");
+    s.write("ornek.org");
+    s.shot("i3-adres");
+    s.log.clear();
+    s.key(app::Key::Enter);
+    s.run(1.0);
+    let has = |s: &Sim, c: WebCmd| s.log.contains(&Action::Web(c));
+    assert!(has(s, WebCmd::Tab(1)) && has(s, WebCmd::Load("https://ornek.org".into())), "{:?}", s.log);
+    page(s, "https://ornek.org/", "Örnek Alan", 7);
+    s.run(0.6);
+    assert!(s.log.iter().any(|a| matches!(a, Action::Web(WebCmd::Script(j)) if j.contains("onetrust"))));
+    s.shot("i4-sayfa");
+    let full = placed(s).expect("web penceresi");
+    println!("web yeri: {full:?}");
+    dp(s, -22.0, -28.0);
+    s.run(0.4);
+    s.shot("i5-menu");
+    let cut = placed(s).unwrap();
+    assert!(cut[3] < full[3] && cut[3] > 200 && cut[1] == full[1], "{cut:?}");
+    s.app.event(Event::Back);
+    s.run(0.4);
+    assert_eq!(placed(s), Some(full));
+    s.app.event(news(10, 0, "https://tr.wikipedia.org/wiki/Karo?utm_source=x"));
+    s.run(0.3);
+    s.shot("i6-baglanti");
+    dp(s, 100.0, -56.0 - 262.0 + 64.0 + 22.0);
+    assert!(has(s, WebCmd::Tab(2)) && has(s, WebCmd::Load("https://tr.wikipedia.org/wiki/Karo".into())), "{:?}", s.log);
+    page(s, "https://tr.wikipedia.org/wiki/Karo", "Karo - Vikipedi", 0);
+    dp(s, -126.0, -28.0);
+    serve(s, 0.5);
+    s.shot("i7-sekmeler");
+    assert_eq!(placed(s), None);
+    dp(s, 90.0, 200.0);
+    assert!(has(s, WebCmd::Tab(1)) && placed(s).is_some());
+    s.log.clear();
+    s.app.event(Event::Home);
+    s.run(1.0);
+    assert!(has(s, WebCmd::Place(None)));
+    launch(s, "internet");
+    assert_eq!(placed(s), Some(full));
+    s.app.event(Event::Resize { w: H as f32, h: W as f32, density: 2.75, top: 80.0, bottom: 0.0 });
+    s.run(0.5);
+    s.app.event(Event::Resize { w: W as f32, h: H as f32, density: 2.75, top: 80.0, bottom: 0.0 });
+    s.run(0.5);
+    assert!(s.app.in_mini() && placed(s) == Some(full) && !s.app.mini_dead());
+    let (k, _) = live(s, 5.0);
+    println!("tarayıcı boşta: 5 sn'de {k} kare");
+    assert!(k < 12, "{k}");
+    // Eklentiler sayfası
+    s.app.event(news(8, 0, "net::ERR_NAME_NOT_RESOLVED"));
+    s.run(0.3);
+    s.shot("i8-hata");
+    page(s, "https://ornek.org/", "Örnek Alan", 7);
+    s.log.clear();
+    s.app.event(Event::Back);
+    s.run(0.2);
+    assert!(has(s, WebCmd::Back), "{:?}", s.log);
+    dp(s, -80.0, -28.0);
+    s.shot("i9-siliniyor");
+    s.run(1.0);
+    assert!(has(s, WebCmd::Erase));
+    dp(s, -22.0, -28.0);
+    s.run(0.4);
+    dp(s, 90.0, -56.0 - 16.0 - 50.0 - 20.0);
+    s.shot("i10-eklentiler");
+    s.app.event(Event::Back);
+    s.run(0.2);
+    dp(s, -22.0, -28.0);
+    s.run(0.4);
+    dp(s, 90.0, -56.0 - 26.0);
+    s.shot("i11-ayarlar");
+    s.app.event(Event::Back);
+    s.app.event(Event::Back);
+    s.run(1.0);
+    assert!(s.app.stack.is_empty());
+    // Tarayıcı olarak seçilirse WinKaroid'deki bağlantılar burada açılır.
+    s.log.clear();
+    let r = karo_core::kinds::ROLES.iter().position(|r| r.1 == "tarayici").unwrap();
+    s.app.set_role_for_test(r, "karo:u:internet");
+    s.setting(Set::Web(0));
+    s.run(0.8);
+    assert!(s.app.in_mini() && s.log.iter().any(|a| matches!(a, Action::Web(WebCmd::Load(u)) if u.contains("github.com"))), "{:?}", s.log);
+    s.app.event(Event::Home);
+    s.run(0.6);
+    s.app.set_role_for_test(r, "");
+}
 
 /// Mağazadaki ekran görüntüleri ve tanıtım: iki dilde
 fn shopshow(s: &mut Sim) {
-    use app::ShopAct as Do;
-    let file = |n: &str| std::fs::read_to_string(format!("{}/../../store/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap();
-    s.app.event(Event::Http { tag: 22, body: Ok(file("catalog.json")) });
-    s.app.shop.pick = "kasif".into();
-    s.setting(Set::Shop(Do::Get));
-    s.app.event(Event::Http { tag: 23, body: Ok(file("kasif.wka")) });
+    s.app.event(Event::Http { tag: 22, body: Ok(pack("catalog.json")) });
+    for id in ["internet", "fotograf", "hesap"] {
+        install(s, id);
+    }
+    s.app.event(Event::Http { tag: 1, body: Ok(r#"{"base":"EUR","date":"2026-12-31","rates":{"USD":1.17,"TRY":52.4,"GBP":0.87,"JPY":183.0,"CHF":0.93}}"#.into()) });
     s.run(3.0);
     for (lang, en) in [("tr", false), ("en", true)] {
-        s.app.cfg.lang = 0;
         s.app.event(Event::SystemEnglish(en));
-        s.setting(Set::Shop(Do::Run));
-        s.run(1.0);
-        s.shot(&format!("{lang}-1"));
-        for (u, t, n) in [("wikipedia.org/wiki/Nokia_Lumia", "Nokia Lumia", 4), ("developer.mozilla.org", "MDN Web Docs", 6), ("openstreetmap.org", "OpenStreetMap", 2), ("rust-lang.org", "Rust Programming Language", 3), ("github.com/benmeric/winkaroid", "WinKaroid", 5)] {
-            dp(s, 180.0, 270.0);
+        s.app.shop.data.clear();
+        launch(s, "internet");
+        s.shot(&format!("internet-{lang}-1"));
+        for (u, t) in [("wikipedia.org/wiki/Nokia_Lumia", "Nokia Lumia"), ("rust-lang.org", "Rust Programming Language"), ("github.com/benmeric/winkaroid", "WinKaroid")] {
+            dp(s, 100.0, -28.0);
             s.run(0.5);
             s.app.input.as_mut().unwrap().text = u.into();
             s.key(app::Key::Enter);
             s.run(0.5);
-            page(s, &format!("https://{u}/"), t, n);
-            dp(s, -78.0, -29.0);
-            dp(s, -34.0, -29.0);
+            page(s, &format!("https://{u}"), t, 5);
+            dp(s, -126.0, -28.0);
+            serve(s, 0.3);
+            dp(s, 196.0, -28.0);
         }
         s.app.event(Event::Back);
         s.run(0.5);
-        s.shot(&format!("{lang}-sayfa"));
-        println!("sayfa {:?}", placed(s));
-        dp(s, -28.0, -29.0);
-        s.shot(&format!("{lang}-menu"));
+        dp(s, -22.0, -28.0);
+        s.run(0.5);
+        s.shot(&format!("internet-{lang}-2"));
         println!("menü {:?}", placed(s));
         s.app.event(Event::Back);
-        dp(s, -78.0, -29.0);
-        s.shot(&format!("{lang}-3"));
-        dp(s, 34.0, -29.0);
-        s.run(1.0);
-        s.app.event(Event::Back);
+        s.run(0.3);
+        dp(s, -126.0, -28.0);
+        serve(s, 0.4);
+        s.shot(&format!("internet-{lang}-3"));
         s.app.event(Event::Home);
-        s.run(1.0);
+        s.run(0.5);
+
+        launch(s, "fotograf");
+        s.app.event(news(23, 1, ""));
+        s.app.event(news(20, 0, &archive(!en)));
+        serve(s, 1.5);
+        s.shot(&format!("fotograf-{lang}-1"));
+        dp(s, 60.0, 250.0);
+        serve(s, 1.0);
+        s.shot(&format!("fotograf-{lang}-2"));
+        dp(s, 196.0 - 42.0, -28.0);
+        serve(s, 0.8);
+        dp(s, 196.0 + 120.0, -74.0);
+        dp(s, 90.0 + 50.0, -56.0 - 112.0);
+        serve(s, 0.8);
+        s.shot(&format!("fotograf-{lang}-3"));
+        s.app.event(Event::Home);
+        s.run(0.5);
+
+        launch(s, "hesap");
+        let low = s.app.h / 2.75 - s.app.bottom / 2.75 - 62.0;
+        let y0 = s.app.top / 2.75 + 94.0;
+        let top = y0 + (low - y0) * 0.27 + 44.0;
+        for (c, r) in [(0, 3), (1, 1), (1, 2), (1, 4), (3, 3), (0, 1), (2, 3), (3, 1), (2, 1)] {
+            calc_key(s, c, r, top);
+        }
+        s.shot(&format!("hesap-{lang}-1"));
+        for k in [2, 3] {
+            for _ in 0..k - 1 {
+                s.tap(s.app.w * 0.86, (s.app.top / 2.75 + 60.0) * 2.75);
+                s.run(0.4);
+            }
+            if k == 3 {
+                dp(s, 40.0, 29.0 + 94.0 + 16.0);
+            }
+            s.shot(&format!("hesap-{lang}-{k}"));
+        }
+        s.app.event(Event::Home);
+        s.run(0.5);
     }
     s.app.open(Page::Store);
     s.run(1.0);
     s.shot("m1-store");
     s.app.event(Event::Home);
     s.run(1.0);
-    s.app.place_for_test(karo_core::mini::SHOP);
-    s.app.place_for_test("karo:u:kasif");
+    for id in [karo_core::mini::SHOP, "karo:u:internet", "karo:u:fotograf", "karo:u:hesap"] {
+        s.app.place_for_test(id);
+    }
     s.app.start.to(99999.0);
     s.run(1.0);
     s.shot("m0-tiles");
-    s.app.stack.clear();
-    s.app.open(Page::Goods);
-    s.app.tap(Hit::Set(Set::Shop(Do::Show(0, 0))));
-    s.run(0.3);
-    let asked: Vec<(u8, String)> = s.log.iter().filter_map(|a| if let Action::NewsImage { slot, url } = a { Some((*slot, url.clone())) } else { None }).collect();
-    for (slot, url) in asked {
-        let image = png_image(&format!("/tmp/shots/{}", url.rsplit('/').next().unwrap().replace(".jpg", ".png")));
-        s.app.event(Event::NewsImage { slot, url, image });
-    }
-    s.run(1.0);
-    s.shot("m2-goods");
 }
