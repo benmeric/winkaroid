@@ -1,7 +1,7 @@
 {
 "id": "internet",
-"ver": "1.1.0",
-"api": 4,
+"ver": "1.2.0",
+"api": 7,
 "by": "WinKaroid",
 "kind": "app",
 "web": true,
@@ -12,12 +12,12 @@
 "name": "İnternet",
 "short": "Windows Phone havasında, iz bırakmayan ve eklentili tarayıcı.",
 "long": "Lumia'daki gibi: sık kullandığın siteler karolarda, adres çubuğu altta, sekmeler küçük resimlerle.\n\nİçinde günümüzün özellikleri var: reklam ve izleyici engelleyici, çerez sorularını gizleme, koyu sayfalar, okuma görünümü, sayfa çevirisi, veri tasarrufu, masaüstü sürümü, dosya indirme ve yükleme, tam ekran video.\n\nKırmızı düğmeye bastığında ya da çıktığında geçmiş, çerezler ve önbellek silinir. Yalnız şifreli (https) sayfaları açar. WinKaroid ayarları > uygulamalarım sayfasında tarayıcın olarak seçersen WinKaroid'deki bağlantılar da burada açılır.\n\nSayfaları telefonun kendi web motoru çizer, geri kalan her şey Rust'tır.",
-"news": "Koyu sayfalar baştan yapıldı: YouTube gibi siteler kendi koyu temasını kullanıyor. Adres çubuğu sayfa içinde gezerken de güncelleniyor, siteler izinsiz başka uygulama açamıyor, kapatılan sekme geri açılabiliyor."
+"news": "Arama kutusu baştan tasarlandı: başlangıçta üstte büyük ve yuvarlak, sayfada adres ortada. Dokununca tam sayfa açılır ve yazdıkça öneri gelir."
 },
 "en": {
 "name": "Internet",
 "short": "A browser in the spirit of Windows Phone, with extensions and no trace.",
 "long": "Just like on a Lumia: your frequent sites on tiles, the address bar at the bottom, tabs with previews.\n\nInside it is up to date: ad and tracker blocker, cookie pop-up hider, dark pages, reading view, page translation, data saver, desktop version, downloads and uploads, full screen video.\n\nHistory, cookies and cache go when you press the red button or leave. Only encrypted (https) pages open. Choose it as your browser in WinKaroid settings > my apps and links in WinKaroid open here too.\n\nPages are drawn by the phone's own web engine, everything else is Rust.",
-"news": "Dark pages are rebuilt: sites such as YouTube now use their own dark theme. The address follows in-page navigation, sites cannot open other apps on their own, and closed tabs can be reopened."
+"news": "New search box: large and round at the top of the start page, with the address centred on pages. Tap it for a full-page search with suggestions as you type."
 }
 }

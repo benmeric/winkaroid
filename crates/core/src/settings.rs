@@ -119,10 +119,32 @@ settings! {
     // Kutucuk içinde iki renk arası geçiş
     bool blend = false, 0.0;
     // Alt tuşlar: zemin (0 koyu, 1 tema rengi, 2 saydam), orta işaret, sağ tuşun işi, boy
-    u8 nav_style = 0, 2.0;
+    u8 nav_style = 0, 3.0;
     u8 nav_mark = 0, 3.0;
     u8 nav_right = 0, 7.0;
     u8 nav_size = 1, 2.0;
+    // Geri simgesi (0 ok, 1 açı, 2 üçgen), simge boyu, geri tuşu sağda, basılı tutunca (bars::holds)
+    u8 nav_back = 0, 2.0;
+    u8 nav_icon = 1, 2.0;
+    bool nav_swap = false, 0.0;
+    u8 hold_left = 1, 10.0;
+    u8 hold_mid = 0, 10.0;
+    u8 hold_right = 6, 10.0;
+    // Üst çubuk: zemin (0 saydam, 1 sade, 2 tema rengi, 3 siyah), yazı boyu, bildirim simgeleri, alarm, ince saat,
+    // üst kenarda pil çizgisi, Windows Phone gibi yalnız saat
+    u8 bar_back = 0, 3.0;
+    u8 bar_size = 1, 2.0;
+    bool bar_notes = true, 0.0;
+    bool bar_alarm = true, 0.0;
+    bool bar_thin = false, 0.0;
+    bool bar_line = false, 0.0;
+    bool bar_hide = false, 0.0;
+    // Bütün uygulamalarda: üst, alt; üst çubuk aşağı çekilince (0 Android'inki, 1 hızlı düğmeler)
+    bool over_bar = false, 0.0;
+    bool over_nav = false, 0.0;
+    u8 over_pull = 0, 1.0;
+    // Yazarken arama önerileri
+    bool suggest = true, 0.0;
     // Üst çubukta saatin yeri: 0 sağ, 1 orta, 2 sol
     u8 clock_at = 0, 2.0;
     bool show_date = false, 0.0;

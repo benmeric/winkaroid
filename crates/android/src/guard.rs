@@ -33,6 +33,8 @@ static SEEN: AtomicBool = AtomicBool::new(false);
 static HOME: AtomicBool = AtomicBool::new(false);
 /// Bu süreçte pencere en az bir kez istendi
 static ASKED: AtomicBool = AtomicBool::new(false);
+/// Kapatılan Android kilidi (KeyguardLock)
+static GATE: Mutex<usize> = Mutex::new(0);
 static FOCUS: AtomicBool = AtomicBool::new(false);
 
 fn ui(e: Event) {
@@ -45,10 +47,10 @@ fn guarded(e: &Env) -> bool {
     }
     on
 }
-fn secure(e: &Env) -> bool {
+pub fn secure(e: &Env) -> bool {
     service(e, "keyguard").is_some_and(|k| e.bool(KG, k, "isDeviceSecure", "()Z", &[]))
 }
-fn lit(e: &Env) -> bool {
+pub fn lit(e: &Env) -> bool {
     service(e, "power").is_some_and(|m| e.bool("android/os/PowerManager", m, "isInteractive", "()Z", &[]))
 }
 /// Bu etkinlik kilit penceresi mi?
@@ -64,14 +66,42 @@ pub fn set(on: bool) {
     if ON.swap(on, SeqCst) && !on {
         on_ui(done);
     }
+    on_ui(keyguard);
+}
+/// Başka bir uygulama öndeyken ekran kullanılıyor mu (çubuklar yalnız o zaman görünür)
+pub fn free(e: &Env) -> bool {
+    !HOME.load(SeqCst) && !LOCKED.load(SeqCst) && lit(e) && !guarded(e)
 }
 pub fn home(front: bool) {
     HOME.store(front, SeqCst);
+    crate::over::refresh();
 }
 /// Ana ekran durdu: ekran kapandığı için mi, başka uygulama açıldığı için mi?
 pub fn home_gone(e: &Env) {
     if lit(e) {
         home(false);
+    }
+}
+
+/// Şifresiz (kaydırmalı) Android kilidi, WinKaroid'inki açıkken kapatılır ki üst üste iki kilit ekranı olmasın.
+/// PIN ya da desen varsa Android buna izin vermez. Süreç kapanırsa Android kendi kilidini kendisi geri açar.
+fn keyguard(e: &Env) {
+    const L: &str = "android/app/KeyguardManager$KeyguardLock";
+    let want = ON.load(SeqCst) && crate::perm::overlay(e) && !secure(e);
+    let mut g = lock(&GATE);
+    if want && *g == 0 {
+        let x = service(e, "keyguard").and_then(|k| e.obj(KG, k, "newKeyguardLock", "(Ljava/lang/String;)Landroid/app/KeyguardManager$KeyguardLock;", &[l(e.str("winkaroid"))]));
+        if let Some(x) = x {
+            if e.call(L, x, "disableKeyguard", "()V", &[]).is_some() {
+                *g = e.global(x) as usize;
+            } else {
+                log!("Android kilidi kapatılamadı: {}", jni::last_error());
+            }
+        }
+    } else if !want && *g != 0 {
+        let x = std::mem::take(&mut *g) as Obj;
+        e.call(L, x, "reenableKeyguard", "()V", &[]);
+        e.drop_global(x);
     }
 }
 
@@ -95,6 +125,13 @@ fn say(e: &Env) {
 
 /// Ekran ve kilit yayınları (ana iş parçacığı)
 pub fn received(e: &Env, action: &str) -> bool {
+    if action.ends_with("SCREEN_OFF") {
+        keyguard(e);
+    }
+    if action.contains("SCREEN_O") || action.ends_with("USER_PRESENT") {
+        crate::over::refresh();
+        store::render(Msg::Bars);
+    }
     match action {
         "android.intent.action.SCREEN_OFF" => {
             (SEEN.store(false, SeqCst), WAITING.store(0, SeqCst));
@@ -110,6 +147,8 @@ pub fn received(e: &Env, action: &str) -> bool {
         "android.intent.action.SCREEN_ON" => {
             if LOCKED.load(SeqCst) {
                 guarded(e);
+            }
+            if LOCKED.load(SeqCst) || crate::over::on() {
                 store::work(Task::Phone);
             }
         }
@@ -129,6 +168,7 @@ fn done(e: &Env) {
     WAITING.store(0, SeqCst);
     if LOCKED.swap(false, SeqCst) {
         ui(Event::Unlocked);
+        crate::over::refresh();
     }
     let a = std::mem::take(&mut *lock(&LOCK)) as Obj;
     if !a.is_null() {

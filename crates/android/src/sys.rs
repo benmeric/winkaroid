@@ -903,6 +903,17 @@ pub fn act(e: &Env, a: Action) {
             };
             go();
         }
+        Action::AskKeys => {
+            crate::perm::page(e, "android.settings.ACCESSIBILITY_SETTINGS", false);
+        }
+        Action::AppInfo => {
+            crate::perm::page(e, "android.settings.APPLICATION_DETAILS_SETTINGS", true);
+        }
+        Action::Voice => {
+            if !["android.speech.action.WEB_SEARCH", "android.intent.action.VOICE_COMMAND"].iter().any(|a| open(e, a)) {
+                ui(Event::Do(karo_core::bars::GOOGLE));
+            }
+        }
         Action::Uninstall(id) => {
             let go = || {
                 let (p, _, _) = split(&id)?;

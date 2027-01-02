@@ -16,12 +16,25 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
         return cv.restore();
     };
     match &i.what {
-        Ask::Web => search(a, cv, t, &i.text),
+        w if engine(w).is_some() || *w == Ask::Web => search(a, cv, t, &i.text),
         Ask::Find => finder(a, cv, t, &i.text),
         Ask::Ai(_, w) => chat(a, cv, t, &i.text, *w),
         w => card(a, cv, t, w, &i.text),
     }
     cv.restore();
+}
+
+/// Mağazadaki tarayıcının ve arama çubuğunun sabit motoru (ENGINES sırası)
+pub(crate) fn engine(w: &Ask) -> Option<u8> {
+    match w {
+        Ask::On(k) => Some(*k),
+        Ask::Mini(_, k @ 10.., _) => Some(k - 10),
+        _ => None,
+    }
+}
+/// Bu yazı alanında hangi motor aranacak; arama alanı değilse `None`
+pub(crate) fn engine_of(a: &App, w: &Ask) -> Option<u8> {
+    engine(w).or((*w == Ask::Web).then_some(a.cfg.engine))
 }
 
 /// Ekranda klavyenin üst sınırı. Telefonun kendi klavyesinin boyu bilinmediğinden pay bırakılır.
@@ -105,14 +118,18 @@ fn row(a: &App, cv: &mut Canvas, t: &Theme, y: &mut f32, icon: char, txt: &str, 
 
 fn search(a: &App, cv: &mut Canvas, t: &Theme, txt: &str) {
     let s = a.s;
-    let e = ENGINES[(a.cfg.engine as usize).min(ENGINES.len() - 1)].0;
+    let what = a.input.as_ref().map(|i| &i.what);
+    let fixed = what.and_then(engine);
+    // Tarayıcının içinden açıldıysa yalnız adres ve arama: geçmiş ve uygulamalar karışmaz.
+    let inside = matches!(what, Some(Ask::Mini(..)));
+    let e = ENGINES[(fixed.unwrap_or(a.cfg.engine) as usize).min(ENGINES.len() - 1)].0;
     let hint = if tr::english() { format!("Search {e} or type an address") } else { format!("{e}'da ara ya da adres yaz") };
     let hint = if tr::english() || e.ends_with(['a', 'ı', 'o', 'u']) { hint } else { format!("{e} ile ara ya da adres yaz") };
     let mut y = top_bar(a, cv, t, txt, &hint);
     let low = floor(a);
     // Motorlar: yana dizilir, dokununca değişir
     let mut x = 14.0 * s;
-    for (k, m) in ENGINES.iter().enumerate() {
+    for (k, m) in ENGINES.iter().enumerate().filter(|_| fixed.is_none()) {
         let w = cv.measure(m.0, Light, 14.0 * s) + 24.0 * s;
         if x + w > a.w - 8.0 * s {
             x = 14.0 * s;
@@ -128,12 +145,26 @@ fn search(a: &App, cv: &mut Canvas, t: &Theme, txt: &str) {
         cv.restore();
         x += w + 7.0 * s;
     }
-    y += 46.0 * s;
+    y += if fixed.is_none() { 46.0 } else { 4.0 } * s;
     let q = txt.trim();
     if !q.is_empty() {
         let addr = crate::feed::address(q);
         let name = if addr.is_some() { format!("{} {q}", l("Adrese git:", "Go to")) } else { format!("\"{q}\"  ·  {e}") };
         row(a, cv, t, &mut y, if addr.is_some() { ic::PUBLIC } else { ic::SEARCH }, &name, Some(ic::NORTH_EAST), Hit::InputOk, true);
+        for (k, h) in a.hints.1.iter().enumerate() {
+            if y + 50.0 * s > low || a.hints.0.is_empty() {
+                break;
+            }
+            // Yazılanla aynı olan öneri üstte zaten var.
+            if tr::fold(h) != tr::fold(q) {
+                let end = Rect::new(a.w - 62.0 * s, y, 62.0 * s, 50.0 * s);
+                row(a, cv, t, &mut y, ic::SEARCH, h, Some(ic::NORTH_WEST), Hit::Sugg(k as u8), false);
+                cv.hit(end, Hit::Sugg(100 + k as u8));
+            }
+        }
+        if inside {
+            return;
+        }
         if a.service().is_some() {
             row(a, cv, t, &mut y, ic::AUTO_AWESOME, &format!("{} {}", a.service().map_or("", |x| x.1.name), l("ile yanıtla", "- ask")), None, Hit::Hint(9), false);
         }
@@ -154,6 +185,12 @@ fn search(a: &App, cv: &mut Canvas, t: &Theme, txt: &str) {
             }
             y += 94.0 * s;
         }
+    }
+    if inside {
+        if y + 90.0 * s < low {
+            cv.paragraph(l("Adres yazarsan doğrudan açılır, başka şey yazarsan aranır. Burada yazdıkların saklanmaz.", "Type an address to open it, or anything else to search. What you type here is not kept."), 18.0 * s, y + 24.0 * s, Light, 15.0 * s, t.dim, a.w - 36.0 * s, 3);
+        }
+        return;
     }
     let f = tr::fold(q);
     let v: Vec<(usize, &String)> = a.live.recent.iter().enumerate().filter(|x| q.is_empty() || tr::fold(x.1).contains(&f)).collect();
@@ -339,7 +376,7 @@ fn card(a: &App, cv: &mut Canvas, t: &Theme, what: &Ask, txt: &str) {
         Ask::Mini(_, _, hint) => (if hint.is_empty() { l("Yaz", "Type") } else { hint.as_str() }, ""),
         Ask::City => (l("Şehrin", "Your city"), l("Şehir adı yaz", "Type a city name")),
         Ask::Group(_) | Ask::Regroup(_) => (l("Grubun adı", "Group name"), l("Örnek: Oyunlar", "Example: Games")),
-        Ask::Web | Ask::Find | Ask::Ai(..) => ("", ""),
+        Ask::Web | Ask::On(_) | Ask::Find | Ask::Ai(..) => ("", ""),
     };
     let long = matches!(what, Ask::Note(_) | Ask::Mini(_, 2, _));
     let z = 19.0 * s;

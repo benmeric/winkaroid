@@ -99,6 +99,7 @@ extern "C" {
     pub fn eglGetConfigAttrib(d: P, c: P, attr: i32, v: *mut i32) -> u32;
     pub fn eglCreateContext(d: P, c: P, share: P, attr: *const i32) -> P;
     pub fn eglCreateWindowSurface(d: P, c: P, w: P, attr: *const i32) -> P;
+    pub fn eglCreatePbufferSurface(d: P, c: P, attr: *const i32) -> P;
     pub fn eglDestroySurface(d: P, s: P) -> u32;
     pub fn eglMakeCurrent(d: P, draw: P, read: P, c: P) -> u32;
     pub fn eglQuerySurface(d: P, s: P, attr: i32, v: *mut i32) -> u32;

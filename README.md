@@ -61,7 +61,18 @@ page follows your finger. Four layouts: Windows Phone, Windows 10, centred and s
 - **On it:** music keys, notifications that arrive while locked (with or without their content), and camera and torch shortcuts.
 - **Your security stays with Android.** Your PIN, pattern and fingerprint still do the unlocking; WinKaroid never sees them.
 
-It is on by default and needs Android's *Appear on top* permission. Turn it off any time in *Settings > lock screen*.
+If your phone has no PIN, Android's own swipe lock screen is turned off so only this one shows. It is on by default and needs Android's *Appear on top* permission. Turn it off any time in *Settings > lock screen*.
+
+## Bars you can change, in every app
+
+<img src="docs/bars.jpg" alt="Top and bottom bars in four styles" width="100%">
+
+Background, size, clock position, notification icons, a battery line, back icon, key order and what each key does when
+held. Turn on *In every app* and they replace the phone's own bars everywhere, hiding in full-screen videos and games.
+That needs Android's accessibility permission, used only to draw the bars and press back, home and recents. WinKaroid does
+not ask for the right to read your screen. The bottom keys need the phone's 3-button navigation.
+
+A **Google search bar** tile, in the flat white style of Windows Phone, searches by text or voice.
 
 ## A store of its own
 
@@ -145,6 +156,7 @@ Data comes straight from these public sources, and only for the features you use
 - Internet: the pages you open, Google Translate when you ask for a translation, and the search engine you pick (DuckDuckGo unless you change it). Android's WebView may check addresses with Google Safe Browsing. Your provider and the sites still see your visit.
 - Radio: the station list comes from `*.api.radio-browser.info`, which also counts the station you open. The sound comes straight from the station, and some stations stream without encryption. This is the only unencrypted traffic.
 - Daily lock screen photo: `tr.wikipedia.org` or `en.wikipedia.org`, and the picture from `thumb.wikimedia.org` or `upload.wikimedia.org`, once a day and only on Wi-Fi after the first one. Other backgrounds use no internet.
+- Search suggestions while you type: `suggestqueries.google.com` when searching Google, `duckduckgo.com` for every other engine. Turn off in *Settings > left page*.
 - Updates: `api.github.com` about every 12 hours, also in the background so it can notify you (off in *Settings > about*), and a download from `github.com` only when you ask for it. The about page also reads the donation link from `raw.githubusercontent.com`.
 - AI: only if you enter **your own** API key and ask something. The key is kept in WinKaroid's private folder on the phone and is sent only to the service you chose. This repository and the APK contain no API keys.
 

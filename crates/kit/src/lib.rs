@@ -128,6 +128,10 @@ pub fn store(key: &str, v: &str) {
 pub fn ask(id: u32, address: bool, text: &str, hint: &str) {
     unsafe { sys::ask(id, address as u32, text.as_ptr(), text.len(), hint.as_ptr(), hint.len()) }
 }
+/// Tam sayfa adres ve arama girişi, yazdıkça önerilerle. `engine`: WinKaroid'in motor sırası
+pub fn ask_web(id: u32, text: &str, engine: u32) {
+    unsafe { sys::ask(id, 10 + engine, text.as_ptr(), text.len(), "".as_ptr(), 0) }
+}
 /// Adresi telefondaki başka bir uygulamada açar.
 pub fn open(url: &str) {
     unsafe { sys::open(url.as_ptr(), url.len()) }

@@ -148,6 +148,51 @@ impl Renderer {
         }
     }
 
+    /// Ekran dışında çizer; üst satırdan başlayan, önceden çarpılmış RGBA döndürür (başka uygulamaların üstündeki çubuklar).
+    ///
+    /// # Safety
+    /// `new` ile aynı bağlam etkin olmalıdır.
+    pub unsafe fn strip(&mut self, cv: &mut Canvas, w: i32, h: i32) -> Option<Vec<u8>> {
+        let most = self.gl.get_parameter_i32(glow::MAX_SAMPLES);
+        let make = |gl: &glow::Context, n: i32| {
+            let (f, b) = (gl.create_framebuffer().ok()?, gl.create_renderbuffer().ok()?);
+            gl.bind_renderbuffer(glow::RENDERBUFFER, Some(b));
+            if n > 0 {
+                gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, n, glow::RGBA8, w, h);
+            } else {
+                gl.renderbuffer_storage(glow::RENDERBUFFER, glow::RGBA8, w, h);
+            }
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(f));
+            gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::RENDERBUFFER, Some(b));
+            Some((f, b, gl.check_framebuffer_status(glow::FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE))
+        };
+        let (flat, flat_b, ok) = make(&self.gl, 0)?;
+        let (soft, soft_b, ok2) = make(&self.gl, most.min(4))?;
+        let mut v = vec![0; (w * h * 4) as usize];
+        if ok && ok2 {
+            self.draw(cv, w, h);
+            let gl = &self.gl;
+            gl.disable(glow::SCISSOR_TEST);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(soft));
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(flat));
+            gl.blit_framebuffer(0, 0, w, h, 0, 0, w, h, glow::COLOR_BUFFER_BIT, glow::NEAREST);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(flat));
+            let up = self.read(w, h);
+            let row = w as usize * 4;
+            for (y, r) in up.chunks_exact(row).enumerate() {
+                let at = (h as usize - 1 - y) * row;
+                v[at..at + row].copy_from_slice(r);
+            }
+        }
+        let gl = &self.gl;
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        for (f, b) in [(flat, flat_b), (soft, soft_b)] {
+            gl.delete_framebuffer(f);
+            gl.delete_renderbuffer(b);
+        }
+        (ok && ok2).then_some(v)
+    }
+
     /// Alt satırdan başlayan RGBA pikseller (yalnız önizleme aracı için).
     ///
     /// # Safety

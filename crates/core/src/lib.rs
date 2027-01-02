@@ -6,6 +6,7 @@ pub mod live;
 pub mod lock;
 pub mod app;
 pub mod bag;
+pub mod bars;
 pub mod canvas;
 pub mod compose;
 pub mod drawer;

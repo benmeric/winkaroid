@@ -32,6 +32,15 @@ Yukarı kaydırınca sayfa parmağınla birlikte kalkar. Arkasında her gün yen
 fotoğrafların durur. Dört düzen, müzik tuşları, kilitliyken gelen bildirimler, kamera ve fener kısayolu var.
 Hazır açık gelir, Android'in *Diğer uygulamaların üstünde göster* iznini ister; **Ayarlar > kilit ekranı** ile kapatılır. PIN, desen ve parmak izi Android'de kalır, WinKaroid bunları görmez.
 
+## Üst ve alt çubuk
+
+<img src="docs/bars.jpg" alt="Dört çubuk görünümü" width="100%">
+
+Zemin, boy, saatin yeri, bildirim simgeleri, pil çizgisi, geri simgesi, tuşların sırası ve basılı tutunca ne yapacakları ayarlanır.
+**Bütün uygulamalarda** açılırsa telefonun kendi çubuklarının yerini alır, tam ekran video ve oyunda gizlenir. Bunun için Android'in
+erişilebilirlik izni gerekir; yalnız çubukları göstermek ve geri, ana ekran, son uygulamalar tuşlarına basmak için kullanılır, ekranı okuma
+yetkisi istenmez. Alt tuşlar için telefonda üç tuşlu gezinme seçili olmalıdır. **Google arama çubuğu** kutusu yazıyla ve sesle arar.
+
 ## Mağaza
 <img src="docs/store.jpg" alt="Mağaza, Hava Durumu, Notlar ve Radyo" width="100%">
 
@@ -102,6 +111,7 @@ WinKaroid'in kendi sunucusu yoktur. Bağlandığı yerler:
 
 - Hava ve şehir arama: `api.open-meteo.com`, `geocoding-api.open-meteo.com`; yanıt vermezse `api.met.no`. Yalnız koordinat gider: seçilen şehrinki ya da izin verirsen yaklaşık konumun (1 km'ye yuvarlanır). Yer adı Android'den gelir.
 - Kilit ekranının günlük fotoğrafı: `tr.wikipedia.org` ya da `en.wikipedia.org`, resim `thumb.wikimedia.org` ya da `upload.wikimedia.org`; günde bir, ilkinden sonra yalnız Wi-Fi'de
+- Yazarken arama önerileri: Google'da ararken `suggestqueries.google.com`, diğer motorlarda `duckduckgo.com`; sol sayfa ayarından kapanır
 - Güncelleme: `api.github.com` (yaklaşık 12 saatte bir, bildirim için arka planda da; hakkında sayfasından kapanır) ve yalnız sen istersen `github.com` indirmesi; hakkında sayfası açılınca bağış adresi için `raw.githubusercontent.com`
 - Mağaza: liste ve paketler bu depodan, `raw.githubusercontent.com` üzerinden; yalnız mağazayı açınca ya da uygulama yükleyince
 - İnternet: açtığın sayfalar, istersen Google Çeviri, ve seçtiğin arama motoru (değiştirmezsen DuckDuckGo). Android'in WebView'i adresleri Google Güvenli Tarama ile denetleyebilir

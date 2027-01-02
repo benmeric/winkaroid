@@ -26,8 +26,8 @@ pub fn draw(ui: &mut Ui) {
         }
     }
     let (sx, sy) = (w * 0.74, base * if (9..17).contains(&(hour as u32)) { 0.22 } else { 0.72 });
-    for k in (1..5).rev() {
-        ui.disc(sx, sy, 24.0 + k as f32 * 13.0, fade(rgb(sun), 0.07));
+    for k in (1..22).rev() {
+        ui.disc(sx, sy, 24.0 + k as f32 * 4.0, fade(rgb(sun), 0.018));
     }
     ui.disc(sx, sy, 24.0, rgb(sun));
     if night {

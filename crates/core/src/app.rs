@@ -251,6 +251,12 @@ pub enum Event {
     Track(Option<crate::lock::Track>),
     /// Güncelleme bildirimine dokunuldu
     OpenUpdate,
+    /// Başka uygulamadayken alt tuş: (ekrandaki yeri, basılı tutuldu)
+    OverKey(u8, bool),
+    /// Başka uygulamadayken üst çubuk: (aşağı çekildi, sağ yarı)
+    OverTop(bool, bool),
+    /// Ana ekran öne geldi, istenen iş
+    Do(u8),
     /// Yayın: 0 durdu, 1 bağlanıyor, 2 çalıyor, 3 açılamadı
     Radio(u32),
     /// Mağaza uygulamasının istediği resim: (yer, resim kimliği)
@@ -276,6 +282,17 @@ pub enum Action {
     PickTone(String),
     /// Kilit sayfası kalktı: Android'in kilidini aç ya da pencereyi kapat
     Unlock,
+    /// Android'in kendi tuşu (erişilebilirlik hizmetiyle)
+    Global(u8),
+    /// Ana ekranı öne getir, sonra `gesture` işini yap
+    Bring(u8),
+    /// Çubuk hizmetinin izin sayfası
+    AskKeys,
+    AppInfo,
+    /// Sesle arama
+    Voice,
+    /// Başka uygulamalarda gösterilecek çubuklar: (üst, alt)
+    Over(bool, bool),
     /// Kilit ekranı açık mı; her değişiklikte Android katmanına bildirilir
     LockOn(bool),
     LockImage(String),
@@ -355,6 +372,12 @@ pub mod perm {
     pub const AWAKE: u32 = 64;
     pub const FULL: u32 = 128;
     pub const ALL: u32 = 255;
+    /// İzin değil durum: Android'de PIN ya da desen var
+    pub const SECURE: u32 = 256;
+    /// Çubuk hizmeti açık (erişilebilirlik)
+    pub const KEYS: u32 = 512;
+    /// Telefon kaydırma hareketleriyle kullanılıyor, alt tuş çubuğu yok
+    pub const SWIPES: u32 = 1024;
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -372,7 +395,7 @@ pub enum Key {
 pub enum Flag {
     Dark, Daily, Labels, Bold, Outline, Mono, Live, Photos, Calendar, Haptic, Status, Percent, Nav, Hour12, Fahrenheit,
     Pack, Glyphs, BackNotif, BackUsage, BackInfo, Badge, ShowSignal, ShowClock, ShowBattery, Feed, NewsImages,
-    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Blend, ShowDate, Eco, EcoSys, EcoPlain, Strip, Folders, Topics, FeedTitle, AutoPlace, AutoApps, LockOn, LockMusic, LockCam, LockTorch, UpdateNote,
+    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Blend, ShowDate, Eco, EcoSys, EcoPlain, Strip, Folders, Topics, FeedTitle, NavSwap, BarNotes, BarAlarm, BarThin, BarLine, BarHide, OverBar, OverNav, Suggest, AutoPlace, AutoApps, LockOn, LockMusic, LockCam, LockTorch, UpdateNote,
 }
 /// Seçenekli ayarlar
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -380,7 +403,7 @@ pub enum Pick {
     Lang, Bg, Shape, Shine, Gap, Grid, Scale, Icon, Flip, Motion, Menu, Sort, Ime,
     Drawer, Columns, Pull, Double, Ground, Plate, Cut, Margin, Align, Speed, Engine, Ai,
     Tempo, Auto, Fx, FxMany, AppFx, TapFx, FeedStyle, NewsLook, NewsCount, Quake,
-    LockSrc, LockLook, LockNews,
+    NavBackIcon, NavIcon, HoldLeft, HoldMid, HoldRight, BarBack, BarSize, OverPull, LockSrc, LockLook, LockNews,
     EcoAt, Palette, Spread, NavStyle, NavMark, NavRight, NavSize, ClockAt, NameSize,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -462,6 +485,11 @@ pub enum Set {
     LockDetail,
     LockSlot(u8),
     LockAndroid,
+    /// Çubuk hizmetinin izni, telefonun gezinme ayarı
+    Keys,
+    NavMode,
+    /// WinKaroid'in Android'deki uygulama bilgisi sayfası
+    AppInfo,
     City,
     Hidden,
     CardOn(usize),
@@ -510,6 +538,8 @@ pub enum Ask {
     City,
     Group(String),
     Web,
+    /// Belli bir motorla arama (feed::ENGINES sırası)
+    On(u8),
     /// Kutucuk (0: akış) ve hangi widget
     Ai(u32, W),
     Source,
@@ -614,6 +644,8 @@ pub enum Hit {
     InputOk,
     Paste,
     InputCancel,
+    Status,
+    Sugg(u8),
     NavBack,
     NavHome,
     NavSearch,
@@ -863,6 +895,12 @@ pub struct App {
     pub lock: Option<crate::lock::Lock>,
     pub guard: crate::lock::LockBook,
     lock_told: Option<bool>,
+    over_told: Option<(bool, bool)>,
+    /// Üst çubuğun gizli simgeleri ne zaman indirildi
+    pub(crate) bar_at: f64,
+    /// (yazı, öneriler) ve sonucu beklenen yazı
+    pub hints: (String, Vec<String>),
+    pub(crate) hint_busy: Option<String>,
     pub(crate) ring_down: Option<usize>,
     /// Parmak mağaza uygulamasının üstünde
     pub(crate) mini_down: bool,
@@ -990,7 +1028,7 @@ pub struct App {
     pub now: f64,
     last: f64,
     pub actions: Vec<Action>,
-    ops: Vec<TexOp>,
+    pub(crate) ops: Vec<TexOp>,
     hits: Vec<(Rect, Hit)>,
 }
 
@@ -1032,7 +1070,7 @@ impl App {
         let tiles = read("duzen").and_then(|l| grid::load(&l, &mut uid, cfg.cols()));
         let usage = read("kullanim").unwrap_or_default();
         let mut app = App {
-            shop: Default::default(), mini: Default::default(), web_at: None, web_left: false, mini_net: Default::default(), mini_wait: vec![], radio: 0, station: Default::default(), boards: HashMap::new(), perms: 0, country: String::new(), place_at: 0, placed: false, place_asked: false, place_wait: false, ring: None, lock: None, guard: Default::default(), lock_told: None, ring_down: None, mini_down: false, shop_tile: read("magaza-karo").is_some(),
+            shop: Default::default(), mini: Default::default(), web_at: None, web_left: false, mini_net: Default::default(), mini_wait: vec![], radio: 0, station: Default::default(), boards: HashMap::new(), perms: 0, country: String::new(), place_at: 0, placed: false, place_asked: false, place_wait: false, ring: None, lock: None, guard: Default::default(), lock_told: None, over_told: None, bar_at: -99.0, hints: Default::default(), hint_busy: None, ring_down: None, mini_down: false, shop_tile: read("magaza-karo").is_some(),
             w: 1080.0, h: 2340.0, s: 2.75, top: 80.0, bottom: 0.0, inset: 0.0, density: 2.75,
             phone: Phone::default(), usage: load_usage(&usage), system_en: false,
             acc: cfg.accent(0), acc_from: cfg.accent(0), acc_to: cfg.accent(0), acc_t: 1.0, drift: 20.0, drift_v: 0.0, taps: vec![], touched: 0.0,
@@ -1061,6 +1099,9 @@ impl App {
         app.restore_shop(read);
         app.language();
         app.bars();
+        // Ana ekran hiç çizilmeden de (telefon yeni açıldığında) bilinsin.
+        (app.lock_told, app.over_told) = (Some(app.cfg.lock_on), Some((app.cfg.over_bar, app.cfg.over_nav)));
+        app.actions.extend([Action::LockOn(app.cfg.lock_on), Action::Over(app.cfg.over_bar, app.cfg.over_nav)]);
         app
     }
 
@@ -1576,6 +1617,14 @@ impl App {
             Event::LockWall(n, i) => self.lock_wall(&n, i),
             Event::LockPicked(n) => self.lock_picked(n),
             Event::Track(t) => self.guard.track = t.filter(|t| !t.title.is_empty()),
+            Event::OverKey(k, held) => self.over_key(k, held),
+            Event::OverTop(down, right) => self.over_top(down, right),
+            Event::Do(k) => {
+                self.home();
+                if self.ring.is_none() && self.lock.is_none() {
+                    self.gesture(k);
+                }
+            }
             Event::OpenUpdate => {
                 self.home();
                 self.open(Page::About);
@@ -2320,10 +2369,7 @@ impl App {
             }
             Hit::NavSearch => {
                 self.haptic();
-                match self.cfg.nav_right {
-                    0 => self.open_search(),
-                    k => self.gesture([1, 6, 7, 0, 3, 4, 8, 9][k.min(7) as usize]),
-                }
+                self.right_key();
             }
             Hit::App(i) => {
                 if let Some(id) = self.apps.get(i).map(|a| a.id.clone()) {
@@ -2427,8 +2473,8 @@ impl App {
             }
             Hit::Recent(i) => {
                 if let Some(q) = self.live.recent.get(i).cloned() {
-                    self.input = None;
-                    self.search_web(&q);
+                    let on = self.input.take().and_then(|i| if let Ask::On(k) = i.what { Some(k) } else { None });
+                    self.search_on(&q, on);
                 }
             }
             Hit::ClearRecent => {
@@ -2451,6 +2497,8 @@ impl App {
             Hit::NetFix => self.open(Page::Net),
             Hit::UpdateHide => self.update_later(),
             Hit::NetHide => self.live.net_quiet = true,
+            Hit::Status => self.show_icons(),
+            Hit::Sugg(i) => self.take_hint(i),
             Hit::Block | Hit::Page => {}
         }
     }
@@ -2512,6 +2560,10 @@ impl App {
                     self.menu_a = 0.0;
                     self.haptic();
                 }
+            }
+            Some(h @ (Hit::NavBack | Hit::NavHome | Hit::NavSearch)) => {
+                p.mode = Mode::Dead;
+                self.hold_key(h);
             }
             Some(Hit::Key(Key::Erase)) => {
                 p.mode = Mode::Dead;
@@ -2670,6 +2722,7 @@ impl App {
                 self.open(Page::Center);
             }
             9 => self.eco_toggle(),
+            crate::bars::GOOGLE => self.ask(Ask::On(0), String::new()),
             _ => {}
         }
     }
@@ -2872,6 +2925,11 @@ impl App {
             self.lock_told = Some(self.cfg.lock_on);
             self.actions.push(Action::LockOn(self.cfg.lock_on));
         }
+        let over = (self.cfg.over_bar, self.cfg.over_nav);
+        if self.over_told != Some(over) {
+            self.over_told = Some(over);
+            self.actions.push(Action::Over(over.0, over.1));
+        }
         if self.saving() {
             self.clock.sec = 0;
         }
@@ -2887,7 +2945,7 @@ impl App {
         self.set.max = (cv.extent - self.h).max(0.0);
         self.feed.max = (cv.extent2 - self.h).max(0.0);
         self.hits.clone_from(&cv.hits);
-        let moving = self.mini_out() || moving || self.ring.is_some();
+        let moving = self.mini_out() || moving || self.ring.is_some() || (self.cfg.status && self.bar_wait().0);
         self.clock = clock;
         if let Some(c) = own {
             self.cfg = c;
@@ -3158,7 +3216,8 @@ impl App {
             let w = 60.05 - self.clock.sec as f64;
             return if self.guard.track.is_some() && !self.paused { w.min(2.05) } else { w }.max(0.01);
         }
-        let mut w = (60.05 - self.clock.sec as f64).min(self.lab_wait());
+        let bar = if self.cfg.status { self.bar_wait().1 } else { 60.0 };
+        let mut w = bar.min(60.05 - self.clock.sec as f64).min(self.lab_wait());
         if self.stack.is_empty() && self.page.abs() < 0.99 && self.seen().any(|(w, t)| widgets::ticking(w, t) && !(low && widgets::clockwork(w))) {
             w = w.min(1.002 - self.clock.epoch_ms.rem_euclid(1000) as f64 / 1000.0);
         }

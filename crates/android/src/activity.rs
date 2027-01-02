@@ -64,6 +64,22 @@ fn boot(e: &Env, ctx: Obj) {
     });
 }
 
+/// Ana iş parçacığının iş kuyruğunu ve arka plan iş parçacıklarını kurar. Ana iş parçacığında çağrılmalıdır.
+pub fn prepare(e: &Env, ctx: Obj) {
+    if PIPE.load(Ordering::SeqCst) < 0 {
+        let mut p = [0; 2];
+        unsafe {
+            if libc::pipe2(p.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) == 0 {
+                let l = ALooper_forThread();
+                ALooper_acquire(l);
+                ALooper_addFd(l, p[0], -2, 1, Some(jobs), null_mut());
+                PIPE.store(p[1], Ordering::SeqCst);
+            }
+        }
+    }
+    boot(e, ctx);
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ANativeActivity_onCreate(a: *mut Activity, _: P, _: usize) {
     let act = &*a;
@@ -81,17 +97,8 @@ pub unsafe extern "C" fn ANativeActivity_onCreate(a: *mut Activity, _: P, _: usi
         main_opened(&e, act.clazz);
     }
 
-    if PIPE.load(Ordering::SeqCst) < 0 {
-        let mut p = [0; 2];
-        if libc::pipe2(p.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) == 0 {
-            let l = ALooper_forThread();
-            ALooper_acquire(l);
-            ALooper_addFd(l, p[0], -2, 1, Some(jobs), null_mut());
-            PIPE.store(p[1], Ordering::SeqCst);
-        }
-    }
     let ctx = e.obj("android/content/Context", act.clazz, "getApplicationContext", "()Landroid/content/Context;", &[]);
-    boot(&e, ctx.unwrap_or(act.clazz));
+    prepare(&e, ctx.unwrap_or(act.clazz));
     e.scope(|| sys::window(&e, act.clazz));
     e.scope(|| {
         if guard {
@@ -100,7 +107,9 @@ pub unsafe extern "C" fn ANativeActivity_onCreate(a: *mut Activity, _: P, _: usi
         } else {
             crate::alarm::opened(&e, act.clazz);
             let x = e.obj("android/app/Activity", act.clazz, "getIntent", "()Landroid/content/Intent;", &[]);
-            if x.and_then(|x| e.text("android/content/Intent", x, "getAction", "()Ljava/lang/String;", &[])).as_deref() == Some(crate::guard::UPDATE) {
+            let what = x.and_then(|x| e.text("android/content/Intent", x, "getAction", "()Ljava/lang/String;", &[])).unwrap_or_default();
+            crate::over::arrived(&what);
+            if what == crate::guard::UPDATE {
                 store::render(Msg::Ui(Event::OpenUpdate));
             }
         }
@@ -367,6 +376,10 @@ pub extern "system" fn Java_com_rumer_winkaroid_Main_onNewIntent(env: *mut jni_s
     }
     if e.text("android/content/Intent", intent, "getAction", "()Ljava/lang/String;", &[]).as_deref() == Some(crate::guard::UPDATE) {
         return store::render(Msg::Ui(Event::OpenUpdate));
+    }
+    let what = e.text("android/content/Intent", intent, "getAction", "()Ljava/lang/String;", &[]).unwrap_or_default();
+    if crate::over::arrived(&what) {
+        return;
     }
     store::render(Msg::Ui(Event::Home));
 }

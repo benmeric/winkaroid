@@ -12,6 +12,8 @@ const ENGINES: [(&str, &str); 5] = [
     ("Google", "https://www.google.com/search?q="),
     ("Bing", "https://www.bing.com/search?q="),
 ];
+/// Motorların WinKaroid'deki sırası (öneriler için)
+const ORDER: [u32; 5] = [2, 6, 5, 0, 1];
 const RED: Color = rgb(0xd13438);
 const MAX_PINS: usize = 12;
 const MAX_TABS: usize = 8;
@@ -244,6 +246,13 @@ fn b64(s: &str) -> Vec<u8> {
     v
 }
 
+/// İki ucu yuvarlak alan; rengi saydam olmamalıdır.
+fn pill(ui: &mut Ui, r: Rect, c: Color) {
+    let q = r.h / 2.0;
+    ui.disc(r.x + q, r.cy(), q, c);
+    ui.disc(r.x + r.w - q, r.cy(), q, c);
+    ui.fill(Rect::new(r.x + q, r.y, r.w - r.h, r.h), c);
+}
 fn app_name() -> &'static str {
     lang("İNTERNET", "INTERNET")
 }
@@ -409,28 +418,33 @@ impl Net {
         }
         let low = self.bar.draw(ui, &rows, DOTS);
         let cy = low + BAR / 2.0;
-        let r = Rect::new(10.0, low + 9.0, ui.w - 158.0, BAR - 18.0);
-        let down = ui.hit(r, ADDRESS);
-        ui.fill(r, if down { ui.fg } else if ui.dark { rgb(0x444444) } else { WHITE });
         if page {
+            let r = Rect::new(10.0, low + 7.0, ui.w - 158.0, BAR - 14.0);
+            let down = ui.hit(r, ADDRESS);
+            let (c, press) = if ui.dark { (rgb(0x39393d), rgb(0x5a5a60)) } else { (WHITE, rgb(0xc4c4c8)) };
+            pill(ui, r, if down { press } else { c });
             let t = &self.tabs[self.cur];
             let (busy, prog) = (t.busy, t.progress);
             let blocked = self.is("reklam");
-            ui.icon(if blocked { "shield" } else { "lock" }, r.x + 17.0, cy, 17.0, if blocked { ui.accent } else { ui.dim });
-            ui.text(host(&url), r.x + 32.0, cy + 6.0, 17.0, false, ui.fg, r.w - 68.0);
-            ui.hit(Rect::new(r.x + r.w - 40.0, low, 40.0, BAR), RELOAD);
-            ui.icon(if busy { "close" } else { "refresh" }, r.x + r.w - 19.0, cy, 20.0, ui.fg);
+            // Kalkan: bu sayfada engellenenler; adres ortada, yenile sağda
+            if ui.hit(Rect::new(r.x, low, 40.0, BAR), if blocked { SHIELD } else { ADDRESS }) {
+                ui.disc(r.x + 21.0, cy, 17.0, press);
+            }
+            ui.icon(if blocked { "shield" } else { "lock" }, r.x + 21.0, cy, 18.0, if blocked { ui.accent } else { ui.dim });
+            ui.center(host(&url), r.cx(), cy + 5.5, 16.5, false, ui.fg, r.w - 86.0);
+            if ui.hit(Rect::new(r.x + r.w - 42.0, low, 42.0, BAR), RELOAD) {
+                ui.disc(r.x + r.w - 21.0, cy, 17.0, press);
+            }
+            ui.icon(if busy { "close" } else { "refresh" }, r.x + r.w - 21.0, cy, 20.0, ui.fg);
             if busy {
                 wake(0.0);
-                ui.fill(Rect::new(0.0, low, ui.w * prog as f32 / 100.0, 2.0), fade(ui.accent, 0.5));
-                // Windows Phone'un akan noktaları
-                for i in 0..5 {
-                    let f = ((now() * 0.45 - i as f64 * 0.045).rem_euclid(1.0)) as f32 * 2.0 - 1.0;
-                    ui.disc(ui.w * (0.5 + f * f * f * 0.42 + f * 0.1), low + 4.0, 2.2, fade(ui.accent, (1.0 - f.abs()).min(0.2) * 5.0));
-                }
+                let w = r.w - 44.0;
+                ui.fill(Rect::new(r.x + 22.0, r.y + r.h - 4.0, w * prog as f32 / 100.0, 2.2), ui.accent);
             }
         } else {
-            ui.text(lang("ara ya da adres yaz", "search or enter address"), r.x + 11.0, cy + 6.0, 16.5, false, if down { ui.bg } else { ui.dim }, r.w - 16.0);
+            // Başlangıçta arama alanı üsttedir; burada sık kullanılan düğmeler durur.
+            wp::round(ui, 38.0, cy, "history", RECENT, !self.past.is_empty());
+            wp::round(ui, 38.0 + (ui.w - 164.0) / 2.0, cy, "extension", ADDONS, true);
         }
         self.count(ui, ui.w - 126.0, cy);
         // Silgi: oturumdaki her şeyi siler
@@ -445,10 +459,25 @@ impl Net {
             scene::draw(ui);
         }
         let ink = if self.scene { WHITE } else { ui.fg };
-        ui.text(lang("sık kullanılan", "frequent"), 18.0, ui.top + 62.0, 36.0, false, ink, ui.w - 20.0);
         let (m, g) = (19.0, 8.0);
+        // Arama alanı
+        let q = Rect::new(m, ui.top + 18.0, ui.w - 2.0 * m, 54.0);
+        let down = ui.hit(q, ADDRESS);
+        let (c, soft) = if self.scene || !ui.dark { (WHITE, rgb(0x5d6066)) } else { (rgb(0x2c2c30), rgb(0xb0b0b6)) };
+        if !self.scene && !ui.dark {
+            // Açık temada beyaz alan zeminden ayrılsın
+            pill(ui, Rect::new(q.x - 1.2, q.y - 1.2, q.w + 2.4, q.h + 2.4), rgb(0xc9c9cf));
+        }
+        pill(ui, q, if down { mix(c, ui.accent, 0.22) } else { c });
+        ui.disc(q.x + 27.0, q.cy(), 20.0, ui.accent);
+        ui.icon("search", q.x + 27.0, q.cy(), 23.0, WHITE);
+        let name = ENGINES[self.engine].0;
+        let w = ui.measure(name, 13.0, true);
+        ui.text(lang("Ara ya da adres yaz", "Search or type an address"), q.x + 57.0, q.cy() + 6.0, 17.5, false, soft, q.w - 86.0 - w);
+        ui.text(name, q.x + q.w - 20.0 - w, q.cy() + 4.5, 13.0, true, ui.accent, w + 4.0);
+        ui.text(lang("sık kullanılan", "frequent"), 18.0, ui.top + 114.0, 28.0, false, ink, ui.w - 20.0);
         let z = (ui.w - 2.0 * m - 2.0 * g) / 3.0;
-        let y0 = ui.top + 84.0;
+        let y0 = ui.top + 130.0;
         let low = ui.h - ui.bottom - BAR;
         let pins: Vec<(String, String, String)> = self.pins.iter().map(|p| (p.name.clone(), p.url.clone(), p.icon.clone())).collect();
         let n = pins.len();
@@ -758,7 +787,7 @@ impl App for Net {
             return;
         }
         match id {
-            ADDRESS => ask(ASK_URL, true, if self.view == View::Page { &url } else { "" }, lang("Ara ya da adres yaz", "Search or enter address")),
+            ADDRESS => ask_web(ASK_URL, if self.view == View::Page { &url } else { "" }, ORDER[self.engine]),
             ADD => ask(ASK_PIN, true, "", lang("Eklenecek site", "Site to add")),
             ERASE => self.erase(),
             FORWARD => web::forward(),

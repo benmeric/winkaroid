@@ -854,6 +854,9 @@ fn main() {
     if std::env::args().nth(2).as_deref() == Some("dongu") {
         return life(&mut s);
     }
+    if std::env::args().nth(2).as_deref() == Some("cubuk") {
+        return bar_test(&mut s);
+    }
     if std::env::args().nth(2).as_deref() == Some("kilit") {
         return lock_test(&mut s);
     }
@@ -1736,6 +1739,177 @@ fn forecast(k: i32) -> String {
     )
 }
 const AIR: &str = r#"{"current":{"european_aqi":34,"pm2_5":9.2,"pm10":17.4,"ozone":61,"alder_pollen":0.0,"birch_pollen":null,"grass_pollen":4.2,"olive_pollen":11.0,"ragweed_pollen":0.0}}"#;
+/// Üst ve alt çubuk, başka uygulamaların üstündeki şeritler, Google çubuğu, öneriler, tarayıcının arama alanı
+fn bar_test(s: &mut Sim) {
+    use app::{perm, Flag, Pick};
+    let base = s.app.clock.epoch_ms;
+    let note = |n: u32, when: i64| Notif { count: n, title: "a".into(), text: "b".into(), when, media: false };
+    let phone = |b: u8, c: bool| Event::Phone(app::Phone { battery: b, charging: c, wifi: Some(4), cell: Some(3), saver: false });
+    s.app.guard.seen = true;
+    s.app.event(phone(64, false));
+    s.app.event(Event::Perms(perm::ALL));
+    s.app.event(Event::Notifs(HashMap::from([("com.android.mms".to_string(), note(2, base)), ("ornek.app0".into(), note(1, base + 1)), ("ornek.app5".into(), note(1, base + 2)), ("ornek.app6".into(), note(3, base + 3))])));
+    s.setting(Set::Add(W::ALL.iter().position(|w| *w == W::Google).unwrap()));
+    s.run(1.5);
+    s.shot("c01-google");
+    let (x, y) = s.tile("karo:w:google");
+    s.tap(x - 200.0, y);
+    s.run(0.6);
+    assert_eq!(s.app.input.as_ref().map(|i| i.what.clone()), Some(app::Ask::On(0)));
+    // Öneriler: biri yoldayken yazılanlar birikir, yanıt gelince son hâli sorulur.
+    s.app.event(Event::Net(app::NetState { up: true, ..Default::default() }));
+    s.log.clear();
+    s.write("hava");
+    let asked = |s: &Sim| s.log.iter().filter_map(|a| if let Action::Http(r) = a { (r.tag == 29).then(|| r.url.clone()) } else { None }).collect::<Vec<_>>();
+    assert_eq!(asked(s).len(), 1, "{:?}", s.log);
+    assert!(asked(s)[0].starts_with("https://suggestqueries.google.com/") && asked(s)[0].ends_with("q=h"));
+    s.app.event(Event::Http { tag: 29, body: Ok(r#"["h",["haberler"]]"#.into()) });
+    s.run(0.1);
+    assert!(asked(s).len() == 2 && asked(s)[1].ends_with("q=hava"), "{:?}", asked(s));
+    s.app.event(Event::Http { tag: 29, body: Ok(r#"["hava",["hava durumu","hava durumu ankara","havalimanı","hava kalitesi","havaalanı transfer"]]"#.into()) });
+    s.run(0.3);
+    s.shot("c02-oneri");
+    s.log.clear();
+    s.poke(Hit::Sugg(1));
+    s.run(0.5);
+    assert!(s.log.iter().any(|a| matches!(a, Action::OpenUrl(u, _) if u == "https://www.google.com/search?q=hava%20durumu%20ankara")), "{:?}", s.log);
+    s.tap(s.tile("karo:w:google").0 + s.app.w * 0.44, y);
+    s.run(0.3);
+    assert!(s.log.contains(&Action::Voice), "{:?}", s.log);
+    // Çubuk sayfası
+    s.app.open(Page::Bars);
+    s.run(1.0);
+    s.shot("c03-ayar");
+    for k in 4..8 {
+        s.swipe((500.0, 1800.0), (500.0, 420.0), 0.5, true);
+        s.run(1.5);
+        s.shot(&format!("c0{k}-ayar"));
+    }
+    s.app.tap(Hit::Set(Set::Flag(Flag::OverBar)));
+    s.app.tap(Hit::Set(Set::Flag(Flag::OverNav)));
+    s.app.event(Event::Perms(perm::ALL | perm::SWIPES));
+    s.run(0.3);
+    assert!(s.log.contains(&Action::Over(true, true)));
+    for k in 8..10 {
+        s.swipe((500.0, 1800.0), (500.0, 300.0), 0.4, true);
+        s.run(1.5);
+        s.shot(&format!("c0{k}-ayar"));
+    }
+    s.app.event(Event::Perms(perm::ALL | perm::KEYS));
+    s.app.event(Event::Home);
+    s.run(0.6);
+    // Basılı tutma
+    s.log.clear();
+    let p = s.find(Hit::NavBack);
+    s.ev(Touch::Down, p.0, p.1);
+    s.run(0.6);
+    s.ev(Touch::Up, p.0, p.1);
+    s.run(0.2);
+    assert!(s.log.contains(&Action::Global(3)), "{:?}", s.log);
+    // Görünümler (README de bunları kullanır)
+    s.app.event(Event::SystemEnglish(true));
+    let mut n = 0;
+    let mut strips = vec![];
+    for (back, nav, line, hide, thin, at, swap, icon, mark, bat, chg) in [(0u8, 0u8, false, false, false, 0u8, false, 0u8, 0u8, 64u8, false), (2, 1, false, false, true, 1, false, 1, 1, 82, true), (3, 3, true, false, false, 2, true, 2, 2, 12, false), (1, 0, true, true, true, 0, false, 0, 3, 45, false)] {
+        let c = &mut s.app.cfg;
+        (c.bar_back, c.nav_style, c.bar_line, c.bar_hide, c.bar_thin, c.clock_at, c.nav_swap, c.nav_back, c.nav_mark) = (back, nav, line, hide, thin, at, swap, icon, mark);
+        c.show_date = at == 1;
+        s.app.event(phone(bat, chg));
+        s.run(7.0);
+        s.shot(&format!("c1-{n}"));
+        if hide {
+            s.tap(300.0, s.app.top * 0.5);
+            s.run(0.4);
+            s.shot("c1-indi");
+            assert!(s.app.bar_rest(s.t) > 1.0);
+        }
+        for nav in [false, true] {
+            let (c, h) = (s.clock(), if nav { 132 } else { 110 });
+            s.app.over(&mut s.cv, nav, W as f32, h as f32, 2.75, s.t, c, nav.then_some(1));
+            let px = unsafe { s.r.strip(&mut s.cv, W, h) }.expect("şerit");
+            // Örtü hiçbir yerinden altını göstermemeli.
+            assert!(px.chunks(4).all(|p| p[3] == 255), "saydam piksel");
+            strips.push((h, px));
+            unsafe { s.target.g.bind_framebuffer(glow::FRAMEBUFFER, Some(s.target.msaa)) };
+        }
+        n += 1;
+    }
+    let all: Vec<u8> = strips.iter().flat_map(|x| x.1.clone().into_iter().chain(vec![255u8, 0, 255, 255].repeat((W * 12) as usize))).collect();
+    let f = std::fs::File::create(format!("{}/c2-seritler.png", s.out)).unwrap();
+    let mut e = png::Encoder::new(f, W as u32, (all.len() / 4 / W as usize) as u32);
+    e.set_color(png::ColorType::Rgba);
+    e.write_header().unwrap().write_image_data(&all).unwrap();
+    s.app.event(Event::SystemEnglish(false));
+    // Başka uygulamadayken tuşlar
+    let key = |s: &mut Sim, ev: Event, want: Action| {
+        s.app.event(ev);
+        let got = std::mem::take(&mut s.app.actions);
+        assert!(got.contains(&want), "{want:?} yok: {got:?}");
+    };
+    s.app.cfg.nav_swap = false;
+    key(s, Event::OverKey(0, false), Action::Global(1));
+    key(s, Event::OverKey(1, false), Action::Global(2));
+    key(s, Event::OverKey(2, false), Action::Bring(1));
+    key(s, Event::OverKey(0, true), Action::Global(3));
+    key(s, Event::OverKey(2, true), Action::Bring(karo_core::bars::GOOGLE));
+    key(s, Event::OverTop(true, false), Action::Global(4));
+    key(s, Event::OverTop(true, true), Action::Global(5));
+    s.app.cfg.over_pull = 1;
+    key(s, Event::OverTop(true, true), Action::Bring(8));
+    s.app.cfg.nav_swap = true;
+    key(s, Event::OverKey(2, false), Action::Global(1));
+    s.app.event(Event::Do(karo_core::bars::GOOGLE));
+    s.run(0.5);
+    assert!(s.app.input.is_some());
+    s.app.event(Event::Back);
+    s.app.event(Event::Do(8));
+    s.run(0.8);
+    assert_eq!(s.app.stack.last(), Some(&Page::Center));
+    s.app.event(Event::Home);
+    // Çubuk simgeleri başka kare istemesin
+    s.app.cfg.bar_hide = false;
+    s.app.cfg = karo_core::settings::Settings { bar_hide: false, ..Default::default() };
+    // Kilit sayfasının iki durumu
+    for (k, bits) in [("sifresiz", perm::ALL), ("pinli", perm::ALL | perm::SECURE)] {
+        s.app.event(Event::Perms(bits));
+        s.app.open(Page::Lock);
+        s.run(0.8);
+        for _ in 0..4 {
+            s.swipe((500.0, 1900.0), (500.0, 200.0), 0.12, true);
+            s.run(1.6);
+        }
+        s.shot(&format!("c3-kilit-{k}"));
+        s.app.event(Event::Home);
+        s.run(0.5);
+    }
+    // Tarayıcı
+    s.app.open(Page::Store);
+    s.app.event(Event::Http { tag: 22, body: Ok(pack("catalog.json")) });
+    s.run(0.5);
+    install(s, "internet");
+    launch(s, "internet");
+    s.shot("c4-tarayici");
+    dp(s, 150.0, s.app.top / (W as f32 / 392.727) + 45.0);
+    s.log.clear();
+    s.write("windows");
+    assert!(asked(s).first().is_some_and(|u| u.starts_with("https://duckduckgo.com/ac/")), "{:?}", s.log);
+    s.app.event(Event::Http { tag: 29, body: Ok(r#"["windows",["windows phone","windows phone 8.1","windows 11"]]"#.into()) });
+    s.run(0.3);
+    s.shot("c5-tarayici-oneri");
+    s.log.clear();
+    s.poke(Hit::Sugg(0));
+    s.run(0.5);
+    assert!(s.log.iter().any(|a| matches!(a, Action::Web(karo_core::mini::WebCmd::Load(u)) if u.contains("duckduckgo.com/?q=windows%20phone"))), "{:?}", s.log);
+    page(s, "https://tr.wikipedia.org/wiki/Windows_Phone", "Windows Phone", 7);
+    s.run(0.5);
+    s.shot("c6-sayfa");
+    s.app.event(news(2, 40, ""));
+    s.app.event(news(0, 0, "https://tr.wikipedia.org/wiki/Lumia"));
+    s.app.event(news(2, 55, ""));
+    s.run(0.2);
+    s.shot("c7-yukleniyor");
+    let _ = Pick::BarBack;
+}
 /// Kilit ekranı: düzenler, kaydırma, bildirim, müzik, ayar sayfası
 fn lock_test(s: &mut Sim) {
     use karo_core::lock::{Track, DAILY, MINE, PLAIN, SCENE};
@@ -2353,7 +2527,7 @@ fn net_test(s: &mut Sim) {
     s.run(0.4);
     s.shot("i2-menu");
     dp(s, -22.0, -28.0);
-    dp(s, 100.0, -28.0);
+    dp(s, 150.0, s.app.top / (W as f32 / 392.727) + 45.0);
     assert!(s.app.input.is_some(), "adres kutusu açılmalı");
     s.write("ornek.org");
     s.shot("i3-adres");
@@ -2548,7 +2722,7 @@ fn shopshow(s: &mut Sim) {
         launch(s, "internet");
         s.shot(&format!("internet-{lang}-1"));
         for (u, t) in [("wikipedia.org/wiki/Nokia_Lumia", "Nokia Lumia"), ("rust-lang.org", "Rust Programming Language"), ("github.com/benmeric/winkaroid", "WinKaroid")] {
-            dp(s, 100.0, -28.0);
+            dp(s, 150.0, s.app.top / (W as f32 / 392.727) + 45.0);
             s.run(0.5);
             s.app.input.as_mut().unwrap().text = u.into();
             s.key(app::Key::Enter);

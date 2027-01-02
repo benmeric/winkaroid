@@ -12,9 +12,10 @@ use std::process::Command;
 const TARGETS: [(&str, &str); 2] = [("aarch64-linux-android", "arm64-v8a"), ("armv7-linux-androideabi", "armeabi-v7a")];
 
 /// Simge dosyaları; 0xfffe: her yoğunluk (anydpi), 640: xxxhdpi
-const RES: [axml::Kind; 2] = [
+const RES: [axml::Kind; 3] = [
     ("mipmap", &[("icon", "res/icon.xml")], 0xfffe),
     ("drawable", &[("arka", "res/arka.png"), ("on", "res/on.png"), ("tek", "res/tek.png")], 640),
+    ("xml", &[("tuslar", "res/tuslar.xml")], 0),
 ];
 
 fn main() {
@@ -49,6 +50,7 @@ fn main() {
         z.add("resources.arsc", &axml::resources("com.rumer.winkaroid", &RES), 4);
         z.add("classes.dex", &dex::build(), 4);
         z.add("res/icon.xml", &axml::icon(), 4);
+        z.add("res/tuslar.xml", &axml::keys(), 4);
         z.add("res/arka.png", include_bytes!("../assets/arka.png"), 4);
         z.add("res/on.png", include_bytes!("../assets/on.png"), 4);
         z.add("res/tek.png", include_bytes!("../assets/tek.png"), 4);

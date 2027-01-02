@@ -201,7 +201,7 @@ impl App {
             (k.state, k.y, k.v, k.next) = (State::Rest, h, 0.0, None);
         }
     }
-    fn app_of(&self, pkg: &str) -> Option<String> {
+    pub(crate) fn app_of(&self, pkg: &str) -> Option<String> {
         // Rehber ile telefon aynı pakette olabilir: bildirimin sahibi telefondur.
         let of = |a: &&crate::app::AppInfo| package(&a.id) == pkg;
         self.apps.iter().filter(of).find(|a| self.kind(&a.id) == crate::kinds::Kind::Phone).or_else(|| self.apps.iter().find(of)).map(|a| a.id.clone())

@@ -16,6 +16,8 @@ pub enum Msg {
     Redraw(SyncSender<()>),
     Metrics { density: f32, top: f32, bottom: f32 },
     Ui(Event),
+    /// Başka uygulamaların üstündeki çubuklar yeniden çizilsin
+    Bars,
 }
 
 struct Egl {
@@ -24,6 +26,8 @@ struct Egl {
     ctx: P,
     surf: P,
     win: P,
+    /// Pencere yokken çubukları çizmek için 1 piksellik yüzey
+    tiny: P,
 }
 
 impl Egl {
@@ -33,9 +37,9 @@ impl Egl {
             return None;
         }
         // RGBA8888 + ES3; önce 4x, olmazsa düz.
-        for samples in [4, 2, 0] {
+        for (samples, kind) in [(4, 5), (4, 4), (2, 4), (0, 4)] {
             let a = [
-                0x3033, 4, 0x3040, 0x40, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3032, (samples > 0) as i32, 0x3031,
+                0x3033, kind, 0x3040, 0x40, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3032, (samples > 0) as i32, 0x3031,
                 samples, 0x3038,
             ];
             let (mut cfg, mut n) = (null_mut(), 0);
@@ -45,7 +49,7 @@ impl Egl {
             let ctx = eglCreateContext(d, cfg, null_mut(), [0x3098, 3, 0x3038].as_ptr());
             if !ctx.is_null() {
                 log!("EGL hazır, örnekleme {samples}x");
-                return Some(Egl { d, cfg, ctx, surf: null_mut(), win: null_mut() });
+                return Some(Egl { d, cfg, ctx, surf: null_mut(), win: null_mut(), tiny: null_mut() });
             }
         }
         None
@@ -74,6 +78,16 @@ impl Egl {
             ANativeWindow_release(self.win);
             (self.surf, self.win) = (null_mut(), null_mut());
         }
+    }
+    /// Pencere açık değilken de çizilebilsin: küçük yüzey, olmazsa yüzeysiz bağlam
+    unsafe fn hidden(&mut self) -> bool {
+        if !self.surf.is_null() {
+            return true;
+        }
+        if self.tiny.is_null() {
+            self.tiny = eglCreatePbufferSurface(self.d, self.cfg, [0x3057, 1, 0x3056, 1, 0x3038].as_ptr());
+        }
+        eglMakeCurrent(self.d, self.tiny, self.tiny, self.ctx) != 0
     }
     unsafe fn size(&self) -> (i32, i32) {
         let (mut w, mut h) = (0, 0);
@@ -119,6 +133,19 @@ fn wants(app: &App) {
     WANT_CALENDAR.store(app.cfg.calendar, Ordering::Relaxed);
 }
 
+unsafe fn renderer() -> Option<karo_gl::Renderer> {
+    let g = glow::Context::from_loader_function(|n| CString::new(n).map_or(null_mut(), |c| eglGetProcAddress(c.as_ptr())));
+    karo_gl::Renderer::new(g).map_err(|x| log!("gölgelendirici: {x}")).ok()
+}
+/// Çizim listesinin özeti: aynıysa şerit yeniden çizilmez.
+fn print(cv: &Canvas) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let v = unsafe { std::slice::from_raw_parts(cv.verts.as_ptr() as *const u8, std::mem::size_of_val(&cv.verts[..])) };
+    h.write(v);
+    h.finish()
+}
+
 pub fn run(rx: Receiver<Msg>) {
     let Some(env) = jni::attach() else { return };
     store::boot_guard();
@@ -145,6 +172,8 @@ pub fn run(rx: Receiver<Msg>) {
     let mut healthy = false;
     let mut polled = born;
     let mut hosted = born;
+    // Başka uygulamaların üstündeki çubuklar: son çizilenin özeti ve ölçüsü
+    let mut strips = ([0u64; 2], None);
     loop {
         let shown = egl.as_ref().is_some_and(|e| !e.surf.is_null());
         // 1) Olayları al; hareket yoksa bir sonraki dakikaya/dönüşe kadar uyu.
@@ -154,6 +183,10 @@ pub fn run(rx: Receiver<Msg>) {
             if app.calm() && !dirty { rx.recv_timeout(Duration::from_millis(17)).ok() } else { rx.try_recv().ok() }
         } else {
             let mut wait = if shown { app.idle() } else { 3600.0 };
+            if !shown && crate::over::geo().is_some() {
+                // Her dakika başında saat değişir; gizli simgeler süresi dolunca kalkar.
+                wait = (60.05 - clock().sec as f64).min(app.bar_rest(now())).max(0.03);
+            }
             if sys::ime_on() {
                 wait = wait.min(0.06);
             }
@@ -189,13 +222,7 @@ pub fn run(rx: Receiver<Msg>) {
                     match egl.as_mut().map(|e| e.open(w as P)) {
                         Some(true) => {
                             if gl.is_none() {
-                                let g = glow::Context::from_loader_function(|n| {
-                                    CString::new(n).map_or(null_mut(), |c| eglGetProcAddress(c.as_ptr()))
-                                });
-                                match karo_gl::Renderer::new(g) {
-                                    Ok(r) => gl = Some(r),
-                                    Err(x) => log!("gölgelendirici: {x}"),
-                                }
+                                gl = renderer();
                             }
                             size = (0, 0);
                         }
@@ -221,6 +248,7 @@ pub fn run(rx: Receiver<Msg>) {
                     }
                 }
                 Msg::Ui(e) => app.event(e),
+                Msg::Bars => {}
             }
         }
 
@@ -249,6 +277,43 @@ pub fn run(rx: Receiver<Msg>) {
         for a in acks {
             let _ = a.send(());
         }
+        // Ana ekran önde değilse çubuklar başka uygulamanın üstünde çizilir.
+        let front = egl.as_ref().is_some_and(|e| !e.surf.is_null());
+        let geo = crate::over::geo().filter(|_| !front);
+        if geo != strips.1 {
+            strips = ([0; 2], geo);
+        }
+        if let Some(g) = geo {
+            unsafe {
+                if egl.is_none() {
+                    egl = Egl::new();
+                }
+                if egl.as_mut().is_some_and(|e| e.hidden()) {
+                    if gl.is_none() {
+                        gl = renderer();
+                    }
+                    if let Some(r) = &mut gl {
+                        for k in 0..2 {
+                            let h = g.high[k];
+                            if h <= 0 {
+                                continue;
+                            }
+                            app.over(&mut cv, k == 1, g.w as f32, h as f32, store::density(), now(), clock(), crate::over::pressed());
+                            let id = print(&cv);
+                            if id != strips.0[k] {
+                                match r.strip(&mut cv, g.w, h) {
+                                    Some(px) => {
+                                        strips.0[k] = id;
+                                        crate::over::paint(k, g.w, h, px);
+                                    }
+                                    None => log!("çubuk ekran dışında çizilemedi"),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         if sys::ime_on() {
             sys::ime_poll();
@@ -275,6 +340,9 @@ pub fn run(rx: Receiver<Msg>) {
                 Action::RingEnd(later) => crate::activity::on_ui(move |e| crate::alarm::answer(e, later)),
                 Action::PickTone(s) => crate::alarm::pick_tone(s),
                 Action::Perm(b) => crate::perm::ask(b),
+                Action::Global(k) => crate::over::global(k),
+                Action::Bring(k) => crate::over::bring(k),
+                Action::Over(a, b) => crate::over::want(a, b),
                 Action::LockOn(on) => crate::guard::set(on),
                 Action::Unlock => crate::guard::unlock(),
                 Action::LockImage(n) => store::work(Task::LockImage(n)),

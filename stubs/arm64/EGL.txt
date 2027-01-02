@@ -10,3 +10,4 @@ eglInitialize
 eglMakeCurrent
 eglQuerySurface
 eglSwapBuffers
+eglCreatePbufferSurface

@@ -21,13 +21,15 @@ fn el(name: &'static str, attrs: Vec<(&'static str, Val)>, kids: Vec<El>) -> El 
 
 const NS: &str = "http://schemas.android.com/apk/res/android";
 /// Çerçevenin öznitelik kimlikleri (public.xml).
-const IDS: [(&str, u32); 28] = [
+const IDS: [(&str, u32); 36] = [
     ("theme", 0x01010000), ("label", 0x01010001), ("icon", 0x01010002), ("name", 0x01010003), ("permission", 0x01010006),
     ("hasCode", 0x0101000c), ("exported", 0x01010010), ("clearTaskOnLaunch", 0x01010015), ("stateNotNeeded", 0x01010016), ("excludeFromRecents", 0x01010017),
     ("launchMode", 0x0101001d), ("screenOrientation", 0x0101001e), ("configChanges", 0x0101001f), ("value", 0x01010024),
     ("minSdkVersion", 0x0101020c), ("versionCode", 0x0101021b), ("versionName", 0x0101021c), ("targetSdkVersion", 0x01010270),
     ("allowBackup", 0x01010280), ("glEsVersion", 0x01010281), ("required", 0x0101028e), ("drawable", 0x01010199), ("hardwareAccelerated", 0x010102d3),
     ("resizeableActivity", 0x010104f6), ("compileSdkVersion", 0x01010572), ("usesCleartextTraffic", 0x010104ec), ("taskAffinity", 0x01010012), ("foregroundServiceType", 0x01010599),
+    ("description", 0x01010020), ("resource", 0x01010025), ("showWhenLocked", 0x01010569), ("accessibilityEventTypes", 0x01010380), ("accessibilityFeedbackType", 0x01010382), ("notificationTimeout", 0x01010383),
+    ("accessibilityFlags", 0x01010384), ("canRetrieveWindowContent", 0x01010385),
 ];
 
 fn chunk(kind: u16, head: &[u8], body: &[u8]) -> Vec<u8> {
@@ -128,7 +130,7 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
             ("name", S("com.rumer.winkaroid.Main")),
             ("label", S("WinKaroid")),
             ("exported", Bool(true)),
-            ("theme", Ref(0x0103_0009)), // Theme.Black.NoTitleBar
+            ("theme", Ref(STYLE)),
             ("launchMode", Int(2)),      // singleTask
             ("clearTaskOnLaunch", Bool(true)),
             ("stateNotNeeded", Bool(true)),
@@ -147,7 +149,7 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
     let guard = el(
         "activity",
         vec![
-            ("name", S("com.rumer.winkaroid.Lock")), ("label", S("WinKaroid")), ("exported", Bool(false)), ("theme", Ref(0x0103_0009)), ("launchMode", Int(3)), ("taskAffinity", S("com.rumer.winkaroid.lock")),
+            ("name", S("com.rumer.winkaroid.Lock")), ("label", S("WinKaroid")), ("exported", Bool(false)), ("theme", Ref(STYLE + 1)), ("showWhenLocked", Bool(true)), ("launchMode", Int(3)), ("taskAffinity", S("com.rumer.winkaroid.lock")),
             ("excludeFromRecents", Bool(true)), ("stateNotNeeded", Bool(true)), ("screenOrientation", Int(1)), ("configChanges", Hex(0x4000_3fff)), ("resizeableActivity", Bool(false)),
         ],
         vec![el("meta-data", vec![("name", S("android.app.lib_name")), ("value", S("karo"))], vec![])],
@@ -161,6 +163,15 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
             ("exported", Bool(true)),
         ],
         vec![el("intent-filter", vec![], vec![action("android.service.notification.NotificationListenerService")])],
+    );
+    // Yalnız "bütün uygulamalarda kullan" denince açılan hizmet: çubukları başka uygulamaların üstüne koyar, tuşları Android'e iletir.
+    let keys = el(
+        "service",
+        vec![("name", S("com.rumer.winkaroid.Keys")), ("label", S("WinKaroid")), ("permission", S("android.permission.BIND_ACCESSIBILITY_SERVICE")), ("exported", Bool(true))],
+        vec![
+            el("intent-filter", vec![], vec![action("android.accessibilityservice.AccessibilityService")]),
+            el("meta-data", vec![("name", S("android.accessibilityservice")), ("resource", Ref(0x7f03_0000))], vec![]),
+        ],
     );
     // Alarm ve radyo: sistemin yayınları dışında yalnız WinKaroid'in kendisi çağırabilir.
     let work = el("service", vec![("name", S("com.rumer.winkaroid.Work")), ("exported", Bool(false)), ("foregroundServiceType", Hex(2))], vec![]);
@@ -186,7 +197,7 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
         {
             // Web motoru Google'a kullanım istatistiği göndermesin.
             let quiet = el("meta-data", vec![("name", S("android.webkit.WebView.MetricsOptOut")), ("value", Bool(true))], vec![]);
-            if sade { vec![quiet, activity, guard, work, wake] } else { vec![quiet, activity, guard, listener, work, wake] }
+            if sade { vec![quiet, activity, guard, keys, work, wake] } else { vec![quiet, activity, guard, listener, keys, work, wake] }
         },
     );
     encode(&el(
@@ -225,6 +236,8 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
                 perm("android.permission.USE_FULL_SCREEN_INTENT"),
                 perm("android.permission.RECEIVE_BOOT_COMPLETED"),
                 perm("android.permission.SYSTEM_ALERT_WINDOW"),
+                // Şifresiz (kaydırmalı) Android kilidini kapatmak; PIN varsa Android bunu yok sayar
+                perm("android.permission.DISABLE_KEYGUARD"),
                 perm("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"),
                 perm("com.android.alarm.permission.SET_ALARM"),
                 // Hava ve radyo listesi için yaklaşık konum; yalnız izin verilirse
@@ -251,12 +264,29 @@ pub fn icon() -> Vec<u8> {
     encode(&el("adaptive-icon", vec![], vec![part("background", 0x7f02_0000), part("foreground", 0x7f02_0001), part("monochrome", 0x7f02_0002)]))
 }
 
+/// Çubuk hizmetinin tanımı. Ekrandaki yazıları okuma yetkisi istenmez.
+pub fn keys() -> Vec<u8> {
+    encode(&el("accessibility-service", vec![
+        ("description", S("WinKaroid'in üst ve alt çubuğunu bütün uygulamalarda gösterir; geri, ana ekran ve son uygulamalar tuşlarını çalıştırır. Ekrandaki yazıları okumaz.\n\nShows WinKaroid's top and bottom bars in every app and runs the back, home and recents keys. It does not read what is on the screen.")),
+        ("accessibilityEventTypes", Hex(0x20)), ("accessibilityFeedbackType", Hex(0x10)), ("notificationTimeout", Int(200)), ("accessibilityFlags", Hex(0)), ("canRetrieveWindowContent", Bool(false)),
+    ], vec![]))
+}
+
+/// Temalar: Android 12'nin simgeli açılış ekranı hiçbir pencerede çıkmaz.
+pub const STYLE: u32 = 0x7f04_0000;
+type Style = (&'static str, &'static [(u32, u8, u32)]);
+const STYLES: [Style; 2] = [
+    ("ana", &[(0x0101_0054, 1, 0x0106_000c), (0x0101_0222, 0x12, u32::MAX)]),
+    // Kilit penceresi ayrıca hareketsiz açılıp kapanır.
+    ("kilit", &[(0x0101_0054, 1, 0x0106_000c), (0x0101_00ae, 1, 0), (0x0101_0222, 0x12, u32::MAX)]),
+];
+
 /// (tür, [(ad, dosya)], ekran yoğunluğu)
 pub type Kind<'a> = (&'a str, &'a [(&'a str, &'a str)], u16);
 
 pub fn resources(package: &str, kinds: &[Kind]) -> Vec<u8> {
-    let names: Vec<String> = kinds.iter().map(|k| k.0.to_string()).collect();
-    let keys: Vec<String> = kinds.iter().flat_map(|k| k.1.iter().map(|x| x.0.to_string())).collect();
+    let names: Vec<String> = kinds.iter().map(|k| k.0.to_string()).chain(["style".to_string()]).collect();
+    let keys: Vec<String> = kinds.iter().flat_map(|k| k.1.iter().map(|x| x.0.to_string())).chain(STYLES.iter().map(|s| s.0.to_string())).collect();
     let files: Vec<String> = kinds.iter().flat_map(|k| k.1.iter().map(|x| x.1.to_string())).collect();
     let (types, keys) = (pool(&names), pool(&keys));
     let mut body = vec![];
@@ -276,6 +306,21 @@ pub fn resources(package: &str, kinds: &[Kind]) -> Vec<u8> {
         body.extend(chunk(0x201, &head, &words(&data)));
         at += n;
     }
+    // Temalar: her biri üst teması (Theme.Black.NoTitleBar) ve değiştirdiği değerlerle
+    let (i, n) = (kinds.len() as u32 + 1, STYLES.len() as u32);
+    body.extend(chunk(0x202, &words(&[i, n]), &words(&vec![0; STYLES.len()])));
+    let mut config = vec![0u8; 64];
+    config[0] = 64;
+    let (mut off, mut data) = (vec![], vec![]);
+    for s in &STYLES {
+        off.push(data.len() as u32 * 4);
+        data.extend([16 | 1 << 16, at, 0x0103_0009, s.1.len() as u32]);
+        for (name, kind, v) in s.1 {
+            data.extend([*name, 8 | (*kind as u32) << 24, *v]);
+        }
+        at += 1;
+    }
+    body.extend(chunk(0x201, &[words(&[i, n, 84 + 4 * n]), config].concat(), &words(&[off, data].concat())));
     let mut name = vec![0u8; 256];
     for (i, c) in package.encode_utf16().enumerate() {
         name[i * 2..i * 2 + 2].copy_from_slice(&c.to_le_bytes());

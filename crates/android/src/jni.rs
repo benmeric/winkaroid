@@ -165,6 +165,18 @@ impl Env {
             !self.failed(name) && r != 0
         }
     }
+    /// int döndüren durağan yöntem
+    pub fn static_num(&self, class: &str, name: &str, sig: &str, args: &[jvalue]) -> Option<i32> {
+        let (c, n, s) = (self.class(class)?, CString::new(name).ok()?, CString::new(sig).ok()?);
+        unsafe {
+            let m = raw!(self, GetStaticMethodID, c, n.as_ptr(), s.as_ptr());
+            if self.failed(name) || m.is_null() {
+                return None;
+            }
+            let r = raw!(self, CallStaticIntMethodA, c, m, args.as_ptr());
+            (!self.failed(name)).then_some(r)
+        }
+    }
     pub fn static_int(&self, class: &str, name: &str) -> Option<i32> {
         let c = self.class(class)?;
         let n = CString::new(name).ok()?;
@@ -247,6 +259,9 @@ impl Env {
     pub fn double(&self, class: &str, o: Obj, name: &str, sig: &str, args: &[jvalue]) -> Option<f64> {
         self.call(class, o, name, sig, args).map(|v| unsafe { v.d })
     }
+    pub fn float(&self, class: &str, o: Obj, name: &str, sig: &str, args: &[jvalue]) -> Option<f32> {
+        self.call(class, o, name, sig, args).map(|v| unsafe { v.f })
+    }
     /// CharSequence ya da String döndüren yöntemler için.
     pub fn text(&self, class: &str, o: Obj, name: &str, sig: &str, args: &[jvalue]) -> Option<String> {
         let r = self.obj(class, o, name, sig, args)?;
@@ -265,6 +280,11 @@ impl Env {
     pub fn set_int(&self, class: &str, o: Obj, name: &str, v: i32) {
         if let Some(f) = self.field(class, o, name, "I") {
             unsafe { raw!(self, SetIntField, o, f, v) }
+        }
+    }
+    pub fn set_float(&self, class: &str, o: Obj, name: &str, v: f32) {
+        if let Some(f) = self.field(class, o, name, "F") {
+            unsafe { raw!(self, SetFloatField, o, f, v) }
         }
     }
     pub fn set_bool(&self, class: &str, o: Obj, name: &str, v: bool) {

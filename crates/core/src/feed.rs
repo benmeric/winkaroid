@@ -644,6 +644,10 @@ impl App {
         self.actions.push(Action::OpenUrl(url, own));
     }
     pub(crate) fn search_web(&mut self, q: &str) {
+        self.search_on(q, None);
+    }
+    /// `on`: ayardaki motor yerine bu
+    pub(crate) fn search_on(&mut self, q: &str, on: Option<u8>) {
         if let Some(u) = address(q) {
             return self.web(u);
         }
@@ -653,8 +657,54 @@ impl App {
         self.live.recent.truncate(20);
         let r = self.live.recent.join("\n");
         self.actions.push(Action::Save("aramalar", r));
-        let e = &ENGINES[(self.cfg.engine as usize).min(ENGINES.len() - 1)];
+        let e = &ENGINES[(on.unwrap_or(self.cfg.engine) as usize).min(ENGINES.len() - 1)];
         self.web(format!("{}{}", e.1, ai::encode(q)));
+    }
+
+    // ---- arama önerileri -------------------------------------------------------------
+
+    /// Yazı değişti: sonuç beklenmiyorsa öneri istenir, bekleniyorsa yanıt gelince yenisi istenir.
+    pub(crate) fn hint_ask(&mut self) {
+        let Some(i) = &self.input else { return };
+        let Some(e) = crate::compose::engine_of(self, &i.what) else { return };
+        let q = i.text.trim().to_string();
+        if q.is_empty() || !self.cfg.suggest || address(&q).is_some() || q.contains("://") {
+            self.hints = (q, vec![]);
+            return;
+        }
+        if self.hint_busy.is_some() || self.hints.0 == q || !self.live.net.up {
+            return;
+        }
+        // Google'da Google'ın, diğerlerinde kimlik tutmayan DuckDuckGo'nun önerileri
+        let url = if e == 0 {
+            format!("https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&hl={}&q={}", l("tr", "en"), ai::encode(&q))
+        } else {
+            format!("https://duckduckgo.com/ac/?type=list&kl={}&q={}", l("tr-tr", "us-en"), ai::encode(&q))
+        };
+        self.hint_busy = Some(q);
+        self.actions.push(Action::Http(Req { tag: NET_HINT, url, ..Req::default() }));
+    }
+    pub(crate) fn got_hints(&mut self, body: Result<String, String>) {
+        let Some(q) = self.hint_busy.take() else { return };
+        let ok = body.is_ok();
+        if let Some(v) = body.ok().and_then(|b| hint_list(&b)) {
+            self.hints = (q, v);
+        }
+        if ok {
+            self.hint_ask();
+        }
+    }
+    /// Öneriye dokunuldu; 100'den sonrası: yazıya aktar, hemen arama
+    pub(crate) fn take_hint(&mut self, i: u8) {
+        let Some(s) = self.hints.1.get(i as usize % 100).cloned() else { return };
+        let Some(x) = &mut self.input else { return };
+        x.text = if i >= 100 { s + " " } else { s };
+        if i >= 100 {
+            self.sync_ime();
+            self.wrote();
+        } else {
+            self.commit();
+        }
     }
 
     // ---- yapay zekâ
@@ -833,6 +883,19 @@ impl App {
 }
 
 /// "ornek.com" ya da "https://..." ise tam adres
+pub const NET_HINT: u8 = 29;
+/// İki servisin de yanıtı aynı biçimde: ["yazılan", ["öneri", ...]]
+fn hint_list(s: &str) -> Option<Vec<String>> {
+    let j = wx::Json::parse(s)?;
+    let v = j.list().get(1)?.list().iter().filter_map(wx::Json::text);
+    Some(v.map(|x| x.chars().filter(|c| !c.is_control()).take(80).collect::<String>()).filter(|x| !x.trim().is_empty()).take(7).collect())
+}
+#[cfg(test)]
+#[test]
+fn search_hints() {
+    assert_eq!(hint_list(r#"["ha",["hava durumu","haberler"],[],{"x":1}]"#).unwrap(), ["hava durumu", "haberler"]);
+    assert!(hint_list("[]").is_none() && hint_list("<html>").is_none());
+}
 pub fn address(s: &str) -> Option<String> {
     let s = s.trim();
     if s.contains(char::is_whitespace) {

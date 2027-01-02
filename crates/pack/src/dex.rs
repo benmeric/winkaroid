@@ -18,7 +18,7 @@ const ASK: &str = "Landroid/webkit/WebResourceRequest;";
 const SBN: &str = "Landroid/service/notification/StatusBarNotification;";
 const PUBLIC_NATIVE: u32 = 0x101;
 const PROTECTED_NATIVE: u32 = 0x104;
-const CLASSES: [Class; 9] = [
+const CLASSES: [Class; 10] = [
     Class {
         name: "Lcom/rumer/winkaroid/Listener;",
         sup: "Landroid/service/notification/NotificationListenerService;",
@@ -50,6 +50,22 @@ const CLASSES: [Class; 9] = [
     },
     // Kilit ekranı: ana ekranla aynı çizimi kullanan ayrı pencere
     Class { name: "Lcom/rumer/winkaroid/Lock;", sup: "Landroid/app/NativeActivity;", faces: &[], make: &[], methods: &[("onNewIntent", &["Landroid/content/Intent;"], "V", PROTECTED_NATIVE)] },
+    // Bütün uygulamalardaki üst ve alt çubuk; dokunmaları ve ekran boşluklarını da kendisi dinler.
+    Class {
+        name: "Lcom/rumer/winkaroid/Keys;",
+        sup: "Landroid/accessibilityservice/AccessibilityService;",
+        faces: &["Landroid/view/View$OnTouchListener;", "Landroid/view/View$OnApplyWindowInsetsListener;"],
+        make: &[],
+        methods: &[
+            ("onAccessibilityEvent", &["Landroid/view/accessibility/AccessibilityEvent;"], "V", PUBLIC_NATIVE),
+            ("onInterrupt", &[], "V", PUBLIC_NATIVE),
+            ("onServiceConnected", &[], "V", PROTECTED_NATIVE),
+            ("onDestroy", &[], "V", PUBLIC_NATIVE),
+            ("onConfigurationChanged", &["Landroid/content/res/Configuration;"], "V", PUBLIC_NATIVE),
+            ("onTouch", &["Landroid/view/View;", "Landroid/view/MotionEvent;"], "Z", PUBLIC_NATIVE),
+            ("onApplyWindowInsets", &["Landroid/view/View;", "Landroid/view/WindowInsets;"], "Landroid/view/WindowInsets;", PUBLIC_NATIVE),
+        ],
+    },
     // Web sayfasına sorulan sorunun yanıtı
     Class { name: "Lcom/rumer/winkaroid/Reply;", sup: "Ljava/lang/Object;", faces: &["Landroid/webkit/ValueCallback;"], make: &[], methods: &[("onReceiveValue", &["Ljava/lang/Object;"], "V", PUBLIC_NATIVE)] },
     // Alarm çalarken ve radyo açıkken süreci ayakta tutan hizmet
@@ -156,6 +172,8 @@ pub fn build() -> Vec<u8> {
     protos.dedup();
     let pid = |p: &Vec<&str>| protos.iter().position(|x| x == p).unwrap() as u32;
     methods.sort_by_key(|m| (tid(m.0), sid(m.1), pid(&m.2)));
+    // İki sınıfın üstü aynıysa kurucusu iki kez yazılırdı; Android yinelenen satırı olan dosyayı hiç açmaz.
+    methods.dedup();
     let mid = |c: &str, n: &str| methods.iter().position(|m| m.0 == c && m.1 == n).unwrap() as u32;
 
     let (s_at, t_at) = (0x70, 0x70 + strings.len() * 4);
@@ -281,4 +299,39 @@ pub fn build() -> Vec<u8> {
     }
     put(&mut d, 8, b << 16 | a);
     d
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    /// Android'in `Out-of-order` diye geri çevirdiği her tablo: kesin artan olmalı.
+    #[test]
+    fn tables_are_strictly_sorted() {
+        let d = super::build();
+        let u = |at: usize| u32::from_le_bytes(d[at..at + 4].try_into().unwrap());
+        let h = |at: usize| u16::from_le_bytes(d[at..at + 2].try_into().unwrap());
+        let up = |v: &[Vec<u32>], n: &str| assert!(v.windows(2).all(|w| w[0] < w[1]), "{n} sırasız ya da yinelenmiş");
+        let (types, protos, methods) = ((u(0x40), u(0x44)), (u(0x48), u(0x4c)), (u(0x58), u(0x5c)));
+        up(&(0..types.0).map(|i| vec![u((types.1 + i * 4) as usize)]).collect::<Vec<_>>(), "type_ids");
+        let proto = |i: u32| {
+            let at = (protos.1 + i * 12) as usize;
+            let list = u(at + 8) as usize;
+            let args = if list == 0 { vec![] } else { (0..u(list) as usize).map(|k| h(list + 4 + k * 2) as u32).collect() };
+            [vec![u(at + 4)], args].concat()
+        };
+        up(&(0..protos.0).map(proto).collect::<Vec<_>>(), "proto_ids");
+        let m = |i: u32| {
+            let at = (methods.1 + i * 8) as usize;
+            vec![h(at) as u32, u(at + 4), h(at + 2) as u32]
+        };
+        up(&(0..methods.0).map(m).collect::<Vec<_>>(), "method_ids");
+        let text = |i: u32| {
+            let at = u((u(0x3c) + i * 4) as usize) as usize;
+            d[at + 1..].split(|b| *b == 0).next().unwrap().to_vec()
+        };
+        let v: Vec<_> = (0..u(0x38)).map(text).collect();
+        assert!(v.windows(2).all(|w| w[0] < w[1]), "string_ids");
+        let c: BTreeSet<_> = super::CLASSES.iter().map(|c| c.name).collect();
+        assert_eq!(c.len(), super::CLASSES.len());
+    }
 }

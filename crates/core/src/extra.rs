@@ -322,7 +322,7 @@ impl App {
     /// Cümle başı kendiliğinden büyük harf olsun mu
     pub(crate) fn caps(&self) -> bool {
         match self.input.as_ref().map(|i| &i.what) {
-            Some(w) => !matches!(w, Ask::Web | Ask::Find | Ask::Site | Ask::Source | Ask::Tube(_) | Ask::Link(_) | Ask::AiKey | Ask::AiModel | Ask::Mini(_, 1, _)),
+            Some(w) => !matches!(w, Ask::Web | Ask::On(_) | Ask::Find | Ask::Site | Ask::Source | Ask::Tube(_) | Ask::Link(_) | Ask::AiKey | Ask::AiModel | Ask::Mini(_, 1 | 10.., _)),
             None => self.rename.is_some(),
         }
     }
@@ -332,7 +332,7 @@ impl App {
             Some(Ask::Mini(_, 2, _)) => 3000,
             Some(Ask::Mini(..)) => 1000,
             Some(Ask::Link(_) | Ask::Source | Ask::AiKey | Ask::Ai(..)) => 300,
-            Some(Ask::Web) => 200,
+            Some(Ask::Web | Ask::On(_)) => 200,
             Some(Ask::Site | Ask::Tube(_)) => 120,
             Some(Ask::Todo(_)) => 80,
             _ => 32,
@@ -340,6 +340,7 @@ impl App {
     }
     /// Yazı değişti: arama listesi yenilenir.
     pub(crate) fn wrote(&mut self) {
+        self.hint_ask();
         if self.input.is_none() && self.rename.is_none() && self.search.is_some() {
             self.rebuild();
             self.list.jump(0.0);
@@ -435,6 +436,7 @@ impl App {
                 self.regroup(&id, Some(s.replace('\t', " ")));
             }
             Ask::Web if !s.is_empty() => self.search_web(&s),
+            Ask::On(k) if !s.is_empty() => self.search_on(&s, Some(k)),
             Ask::Find => {
                 if let Some(p) = crate::pages::find(&s).first().map(|f| f.0) {
                     self.open(p);
@@ -651,6 +653,7 @@ impl App {
                 let items = v.into_iter().map(|(n, a, b)| Item { label: n.clone(), app: None, on: false, act: Do::City(n, a, b) }).collect();
                 self.choose(&title, items);
             }
+            crate::feed::NET_HINT => self.got_hints(body),
             crate::lock::NET_LOCK => self.got_daily(body),
             NET_AI => self.got_answer(body),
             NET_QUAKE => self.got_quakes(body),
@@ -912,6 +915,8 @@ impl App {
                 self.web(t.data);
             }
             W::Search => self.open_search(),
+            W::Google if part == 1 => self.actions.push(Action::Voice),
+            W::Google => self.ask(Ask::On(0), String::new()),
             W::Top | W::Recent | W::Fresh => {
                 if let Some(id) = (part as usize).checked_sub(1).and_then(|i| self.picks(w, i + 1).get(i).cloned()) {
                     self.launch(&id, hit);
@@ -987,6 +992,15 @@ impl App {
             Flag::Percent => &mut c.percent,
             Flag::Nav => &mut c.nav,
             Flag::Hour12 => &mut c.hour12,
+            Flag::NavSwap => &mut c.nav_swap,
+            Flag::BarNotes => &mut c.bar_notes,
+            Flag::BarAlarm => &mut c.bar_alarm,
+            Flag::BarThin => &mut c.bar_thin,
+            Flag::BarLine => &mut c.bar_line,
+            Flag::BarHide => &mut c.bar_hide,
+            Flag::OverBar => &mut c.over_bar,
+            Flag::OverNav => &mut c.over_nav,
+            Flag::Suggest => &mut c.suggest,
             Flag::LockOn => &mut c.lock_on,
             Flag::LockMusic => &mut c.lock_music,
             Flag::LockCam => &mut c.lock_cam,
@@ -1068,6 +1082,14 @@ impl App {
             Pick::NavMark => &mut c.nav_mark,
             Pick::NavRight => &mut c.nav_right,
             Pick::NavSize => &mut c.nav_size,
+            Pick::NavBackIcon => &mut c.nav_back,
+            Pick::NavIcon => &mut c.nav_icon,
+            Pick::HoldLeft => &mut c.hold_left,
+            Pick::HoldMid => &mut c.hold_mid,
+            Pick::HoldRight => &mut c.hold_right,
+            Pick::BarBack => &mut c.bar_back,
+            Pick::BarSize => &mut c.bar_size,
+            Pick::OverPull => &mut c.over_pull,
             Pick::LockSrc => &mut c.lock_src,
             Pick::LockLook => &mut c.lock_look,
             Pick::LockNews => &mut c.lock_news,
@@ -1271,6 +1293,9 @@ impl App {
             }
             Set::Role(k) => return self.choose_role(k),
             Set::LockAndroid => return self.actions.push(Action::Open("android.app.action.SET_NEW_PASSWORD")),
+            Set::Keys => return self.actions.push(Action::AskKeys),
+            Set::NavMode => return self.actions.push(Action::Open("com.android.settings.SYSTEM_NAVIGATION_SETTINGS")),
+            Set::AppInfo => return self.actions.push(Action::AppInfo),
             Set::LockTry => return self.lock_demo(),
             Set::LockPhotos => return self.actions.push(Action::LockPick),
             Set::LockDetail => return self.lock_choose(None),

@@ -270,7 +270,7 @@ pub(crate) fn page_icon(p: Page) -> char {
 }
 
 /// Ayarlarda arama: (sayfa, Türkçe, İngilizce)
-const FIND: [(Page, &str, &str); 102] = [
+const FIND: [(Page, &str, &str); 107] = [
     (Page::Power, "Tasarruf modu, pil, şarj azalınca", "Battery saver, low battery"), (Page::Power, "RAM, işlemci ve pil ölçümü, hız testi", "RAM, CPU and battery test, speed"), (Page::Moves, "Hızlı düğmeler, eylem merkezi", "Quick actions, action center"),
     (Page::Look, "Renk düzeni, çok renkli kutular", "Colour scheme, multicolour tiles"), (Page::Look, "Benim temalarım, tema sakla", "My themes, save theme"), (Page::Look, "Renk geçişi", "Colour blend"), (Page::Back, "Fotoğrafı karart", "Dim photo"), (Page::Bars, "Orta tuş, sağ tuş, alt çubuk rengi", "Middle key, right key, bottom bar colour"), (Page::Bars, "Saatin yeri, tarih", "Clock position, date"), (Page::Layouts, "Yedek al, geri yükle", "Back up, restore"), (Page::Tiles, "Ad boyu", "Name size"),
     (Page::About, "Güncelleme, yeni sürüm", "Update, new version"), (Page::About, "Hakkında, GitHub, açık kaynak", "About, GitHub, open source"), (Page::About, "Bağış, kahve ısmarla", "Donate, buy a coffee"),
@@ -300,6 +300,7 @@ const FIND: [(Page, &str, &str); 102] = [
     (Page::Roles, "Telefon, galeri, tarayıcı uygulaması", "Phone, gallery, browser app"), (Page::Roles, "Varsayılan müzik ve harita", "Default music and maps"),
     (Page::Moves, "Aşağı çekme", "Pull down"), (Page::Moves, "Çift dokunma", "Double tap"), (Page::Moves, "Animasyon hızı", "Animation speed"), (Page::Moves, "Titreşim", "Vibration"),
     (Page::Typing, "Dil", "Language"), (Page::Typing, "Klavye: Gboard, SwiftKey", "Keyboard: Gboard, SwiftKey"),
+    (Page::Bars, "Çubukları bütün uygulamalarda kullan, telefonun çubuklarını gizle", "Use the bars in every app, hide the phone's bars"), (Page::Bars, "Tuşu basılı tutunca", "Hold a key"), (Page::Bars, "Bildirim simgeleri, pil çizgisi", "Notification icons, battery line"), (Page::Bars, "Geri simgesi, tuşların yeri", "Back icon, key order"), (Page::Feed, "Arama önerileri", "Search suggestions"),
     (Page::Lock, "Kilit ekranı, Windows Phone kilidi", "Lock screen, Windows Phone lock"), (Page::Lock, "Kilit ekranı fotoğrafı, günün fotoğrafı, manzara", "Lock screen photo, daily photo, scenery"), (Page::Lock, "Ayrıntılı durum, hızlı durum", "Detailed status, quick status"), (Page::About, "Güncelleme bildirimi", "Update notification"),
     (Page::System, "Bildirim izni", "Notification access"), (Page::System, "Uygulama izinleri: alarm, konum, üstte gösterme", "App permissions: alarm, location, overlay"), (Page::Weather, "Konumuma göre hava", "Weather by location"), (Page::System, "Varsayılan ana ekran", "Default home app"), (Page::System, "Sıfırla", "Reset"), (Page::System, "Uygulama bilgisi", "App info"),
     (Page::Net, "Veri kullanımını kısıtla", "Restrict data usage"), (Page::Weather, "Hava gelmiyor", "Weather missing"), (Page::Menu, "Alttan açılan menü", "Menu from the bottom"),
@@ -686,23 +687,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.toggle(cv, l("Fahrenhayt", "Fahrenheit"), c.fahrenheit, Flag::Fahrenheit);
             u.item(cv, ic::WIFI, l("İnternet izni ve sınama", "Internet permission and test"), "", Page::Net, a.cut_off());
         }
-        Page::Bars => {
-            u.toggle(cv, l("WinKaroid durum çubuğu", "WinKaroid status bar"), c.status, Flag::Status);
-            u.toggle(cv, l("Pil yüzdesi", "Battery percentage"), c.percent, Flag::Percent);
-            u.toggle(cv, l("Şebeke ve Wi-Fi", "Signal and Wi-Fi"), c.show_signal, Flag::ShowSignal);
-            u.toggle(cv, l("Pil", "Battery"), c.show_battery, Flag::ShowBattery);
-            u.toggle(cv, l("Saat", "Clock"), c.show_clock, Flag::ShowClock);
-            u.toggle(cv, l("Tarih", "Date"), c.show_date, Flag::ShowDate);
-            u.pick(cv, l("Saatin yeri", "Clock position"), &[l("Sağ", "Right"), l("Orta", "Centre"), l("Sol", "Left")], c.clock_at, Pick::ClockAt);
-            u.toggle(cv, l("WinKaroid alt tuşları", "WinKaroid bottom keys"), c.nav, Flag::Nav);
-            if c.nav {
-                u.pick(cv, l("Alt çubuğun zemini", "Bottom bar background"), &[l("Sade", "Plain"), l("Tema rengi", "Theme colour"), l("Saydam", "Clear")], c.nav_style, Pick::NavStyle);
-                u.pick(cv, l("Orta tuş", "Middle key"), &["WinKaroid", l("Daire", "Circle"), l("Kare", "Square"), l("Ev", "House")], c.nav_mark, Pick::NavMark);
-                u.pick(cv, l("Sağ tuş ne yapsın", "Right key"), &[l("Arama", "Search"), l("Uygulamalar", "Apps"), l("Sol sayfa", "Left page"), l("Bildirimler", "Notifications"), l("Ayarlar", "Settings"), l("Fener", "Torch"), l("Hızlı düğmeler", "Quick actions"), l("Tasarruf modu", "Battery saver")], c.nav_right, Pick::NavRight);
-                u.pick(cv, l("Çubuk boyu", "Bar height"), &[l("İnce", "Slim"), l("Orta", "Medium"), l("Kalın", "Tall")], c.nav_size, Pick::NavSize);
-            }
-            u.text(cv, l("Kapatırsan telefonun kendi çubukları görünür.", "When off, the phone's own bars are shown."));
-        }
+        Page::Bars => bars(&mut u, cv),
         Page::Typing => {
             u.pick(cv, "Dil / Language", &[l("Otomatik", "Automatic"), "Türkçe", "English"], c.lang, Pick::Lang);
             u.pick(cv, l("WinKaroid'de yazarken", "When typing in WinKaroid"), &[l("WinKaroid klavyesi", "WinKaroid keyboard"), l("Kendi klavyem", "My keyboard")], c.ime, Pick::Ime);
@@ -739,6 +724,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.toggle(cv, l("Sağa kaydırınca açılsın", "Open by swiping right"), c.feed, Flag::Feed);
             let names: Vec<&str> = crate::feed::ENGINES.iter().map(|e| e.0).collect();
             u.pick(cv, l("Arama motoru", "Search engine"), &names, c.engine, Pick::Engine);
+            u.toggle(cv, l("Yazarken öneri göster", "Suggest as I type"), c.suggest, Flag::Suggest);
             u.head(cv, l("Kartlar", "Cards"));
             u.text(cv, l("Dokununca açılır ya da kapanır; ok kartı bir sıra yukarı taşır.", "Tap to turn on or off; the arrow moves a card up."));
             for (i, (k, on)) in a.live.cards.iter().enumerate() {
@@ -1060,6 +1046,65 @@ impl App {
     }
 }
 
+/// Üst ve alt çubuk: görünüm, tuşların işi ve bütün uygulamalarda kullanma
+fn bars(u: &mut Ui, cv: &mut Canvas) {
+    use crate::app::perm;
+    let (a, c) = (u.a, &u.a.cfg);
+    u.text(cv, l("Değişiklikler üstteki ve alttaki çubukta hemen görünür.", "Changes show on the bars above and below right away."));
+    u.head(cv, l("Üst çubuk", "Top bar"));
+    u.toggle(cv, l("WinKaroid üst çubuğu", "WinKaroid top bar"), c.status, Flag::Status);
+    if c.status || c.over_bar {
+        u.pick(cv, l("Zemin", "Background"), &[l("Saydam", "Clear"), l("Sade", "Plain"), l("Tema rengi", "Theme colour"), l("Siyah", "Black")], c.bar_back, Pick::BarBack);
+        u.pick(cv, l("Yazı ve simge boyu", "Text and icon size"), &[l("Küçük", "Small"), l("Orta", "Medium"), l("Büyük", "Large")], c.bar_size, Pick::BarSize);
+        u.toggle(cv, l("Windows Phone gibi yalnız saat", "Clock only, like Windows Phone"), c.bar_hide, Flag::BarHide);
+        if c.bar_hide {
+            u.text(cv, l("Üst çubuğa dokununca simgeler yukarıdan iner, 6 saniye sonra gizlenir.", "Tap the top bar and the icons drop down for 6 seconds."));
+        }
+        u.toggle(cv, l("Saat", "Clock"), c.show_clock, Flag::ShowClock);
+        u.toggle(cv, l("Tarih ve gün", "Date and day"), c.show_date, Flag::ShowDate);
+        u.toggle(cv, l("İnce yazı", "Thin text"), c.bar_thin, Flag::BarThin);
+        u.pick(cv, l("Saatin yeri", "Clock position"), &[l("Sağ", "Right"), l("Orta", "Centre"), l("Sol", "Left")], c.clock_at, Pick::ClockAt);
+        u.toggle(cv, l("Bildirim simgeleri", "Notification icons"), c.bar_notes, Flag::BarNotes);
+        u.toggle(cv, l("Şebeke ve Wi-Fi", "Signal and Wi-Fi"), c.show_signal, Flag::ShowSignal);
+        u.toggle(cv, l("Pil", "Battery"), c.show_battery, Flag::ShowBattery);
+        u.toggle(cv, l("Pil yüzdesi", "Battery percentage"), c.percent, Flag::Percent);
+        u.toggle(cv, l("Üst kenarda pil çizgisi", "Battery line along the top edge"), c.bar_line, Flag::BarLine);
+        u.toggle(cv, l("Kurulu alarm simgesi", "Alarm icon"), c.bar_alarm, Flag::BarAlarm);
+    }
+    u.head(cv, l("Alt çubuk", "Bottom bar"));
+    u.toggle(cv, l("WinKaroid alt tuşları", "WinKaroid bottom keys"), c.nav, Flag::Nav);
+    if c.nav || c.over_nav {
+        u.pick(cv, l("Zemin", "Background"), &[l("Sade", "Plain"), l("Tema rengi", "Theme colour"), l("Saydam", "Clear"), l("Siyah", "Black")], c.nav_style, Pick::NavStyle);
+        u.pick(cv, l("Çubuk boyu", "Bar height"), &[l("İnce", "Slim"), l("Orta", "Medium"), l("Kalın", "Tall")], c.nav_size, Pick::NavSize);
+        u.pick(cv, l("Simge boyu", "Icon size"), &[l("Küçük", "Small"), l("Orta", "Medium"), l("Büyük", "Large")], c.nav_icon, Pick::NavIcon);
+        u.pick(cv, l("Geri simgesi", "Back icon"), &[l("Ok", "Arrow"), l("Açı", "Chevron"), l("Üçgen", "Triangle")], c.nav_back, Pick::NavBackIcon);
+        u.pick(cv, l("Orta tuş", "Middle key"), &["WinKaroid", l("Daire", "Circle"), l("Kare", "Square"), l("Ev", "House")], c.nav_mark, Pick::NavMark);
+        u.toggle(cv, l("Geri tuşu sağda olsun", "Back key on the right"), c.nav_swap, Flag::NavSwap);
+        u.pick(cv, l("Arama tuşu ne yapsın", "Search key"), &[l("Arama", "Search"), l("Uygulamalar", "Apps"), l("Sol sayfa", "Left page"), l("Bildirimler", "Notifications"), l("Ayarlar", "Settings"), l("Fener", "Torch"), l("Hızlı düğmeler", "Quick actions"), l("Tasarruf modu", "Battery saver")], c.nav_right, Pick::NavRight);
+        let v = crate::bars::holds();
+        u.pick(cv, l("Geri tuşunu basılı tutunca", "Hold the back key"), &v, c.hold_left, Pick::HoldLeft);
+        u.pick(cv, l("Orta tuşu basılı tutunca", "Hold the middle key"), &v, c.hold_mid, Pick::HoldMid);
+        u.pick(cv, l("Arama tuşunu basılı tutunca", "Hold the search key"), &v, c.hold_right, Pick::HoldRight);
+    }
+    if !c.status || !c.nav {
+        u.text(cv, l("Kapattığın çubuğun yerinde telefonunki görünür.", "Where a bar is off, the phone's own is shown."));
+    }
+    u.head(cv, l("Bütün uygulamalarda", "In every app"));
+    u.text(cv, l("Telefonun kendi çubuklarının yerine bunlar geçer: WhatsApp'ta da, YouTube'da da WinKaroid'in çubukları durur. Tam ekran video ve oyunda kendiliğinden gizlenir.", "These replace the phone's own bars, so WinKaroid's bars stay in WhatsApp, YouTube and everywhere else. They hide in full-screen videos and games."));
+    u.toggle(cv, l("Üst çubuk her yerde", "Top bar everywhere"), c.over_bar, Flag::OverBar);
+    u.toggle(cv, l("Alt tuşlar her yerde", "Bottom keys everywhere"), c.over_nav, Flag::OverNav);
+    if c.over_bar {
+        u.pick(cv, l("Üst çubuğu aşağı çekince", "Pull the top bar down"), &[l("Android paneli", "Android panel"), l("Hızlı düğmeler", "Quick actions")], c.over_pull, Pick::OverPull);
+    }
+    if c.over_nav && a.can(perm::SWIPES) {
+        u.button(cv, l("üç tuşlu gezinmeye geç", "switch to 3-button navigation"), l("Telefonun kaydırma hareketleriyle çalışıyor, o yüzden altta tuş çubuğuna yer yok. Açılan sayfada üç tuşu seç; yerini WinKaroid'in tuşları alır.", "Your phone uses swipe gestures, so there is no room for a key bar. Pick 3 buttons on the next page; WinKaroid's keys take their place."), Set::NavMode);
+    }
+    if (c.over_bar || c.over_nav) && a.perms != 0 && !a.can(perm::KEYS) {
+        u.button(cv, l("gereken izni ver", "grant the permission it needs"), l("Açılan Erişilebilirlik sayfasında WinKaroid'i bul ve aç. Android başka uygulamaların üstünde tuş çalıştırmaya yalnız bu yolla izin veriyor. WinKaroid ekrandaki yazıları okumaz, okuma yetkisi de istemez.", "Find WinKaroid on the Accessibility page that opens and turn it on. Android allows keys over other apps only this way. WinKaroid does not read your screen and does not ask for that right."), Set::Keys);
+        u.button(cv, l("\"kısıtlı ayar\" diyorsa", "if it says \"restricted setting\""), l("Açılan sayfada sağ üstteki üç noktaya dokun, \"Kısıtlı ayarlara izin ver\"i seç, sonra yeniden dene.", "On the next page tap the three dots at the top right, choose \"Allow restricted settings\", then try again."), Set::AppInfo);
+    }
+}
+
 /// Kilit ekranı ayarları: üstte küçük örnek, altında Windows Phone'daki sırayla seçenekler
 fn lock(u: &mut Ui, cv: &mut Canvas) {
     use crate::app::perm;
@@ -1169,9 +1214,13 @@ fn lock(u: &mut Ui, cv: &mut Canvas) {
     u.toggle(cv, l("Çalan müzik ve tuşları", "Playing music and its keys"), c.lock_music, Flag::LockMusic);
     u.toggle(cv, l("Kamera kısayolu", "Camera shortcut"), c.lock_cam, Flag::LockCam);
     u.toggle(cv, l("Fener kısayolu", "Torch shortcut"), c.lock_torch, Flag::LockTorch);
-    u.head(cv, l("Çift kilit olmasın diye", "To avoid two lock screens"));
-    u.text(cv, l("Telefonunda PIN ya da desen yoksa Android'in ekran kilidini \"Yok\" yap; yalnız bu ekran kalır. PIN varsa kaydırınca Android onu sorar, parmak izi doğrudan açar.", "If you use no PIN or pattern, set Android's screen lock to \"None\" so only this one remains. With a PIN, Android asks for it after the swipe; a fingerprint unlocks right away."));
-    u.button(cv, l("Android'in ekran kilidi ayarı", "Android's screen lock setting"), "", Set::LockAndroid);
+    u.head(cv, l("Telefonun kendi kilidi", "The phone's own lock"));
+    if a.can(perm::SECURE) {
+        u.text(cv, l("Telefonunda PIN, desen ya da şifre var. Android bunu hiçbir uygulamanın kaldırmasına izin vermez; o yüzden yukarı kaydırınca PIN ekranı gelir, parmak izi doğrudan açar. Tek kilit ekranı kalsın istersen Android'in ekran kilidini \"Yok\" yap. O zaman telefonunu eline alan herkes açabilir ve parmak izi de kapanır.", "Your phone has a PIN, pattern or password. Android lets no app remove it, so the PIN appears after you swipe up and a fingerprint unlocks right away. To keep a single lock screen set Android's screen lock to \"None\". Anyone holding the phone can then open it, and fingerprint unlock turns off."));
+        u.button(cv, l("Android'in ekran kilidi ayarı", "Android's screen lock setting"), "", Set::LockAndroid);
+    } else {
+        u.text(cv, l("Telefonunda PIN yok, bu yüzden Android'in kendi kilit ekranı kapatılır ve yalnız bu kalır. Bu ekranı kapatırsan Android'inki geri gelir.", "Your phone has no PIN, so Android's own lock screen is turned off and only this one remains. Turn this off and Android's comes back."));
+    }
 }
 
 /// Mağaza uygulamaları WinKaroid'in içinde çalıştığı için izinler bir kez, buradan verilir.

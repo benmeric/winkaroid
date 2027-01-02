@@ -11,7 +11,7 @@ use wasmi::{Caller, Config, Engine, Extern, Linker, Module, Store, StoreLimits, 
 pub const MINI: &str = "karo:u:";
 pub const SHOP: &str = "karo:magaza";
 /// Kit sürümü; daha yenisini isteyen uygulama kurulmaz.
-pub const API: u32 = 6;
+pub const API: u32 = 7;
 /// Mağaza uygulamalarının internet istekleri (aynı anda en çok dört)
 pub const NET_MINI: u8 = 24;
 pub const NET_MINI_END: u8 = 27;
@@ -410,7 +410,7 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
         }
     })?;
     l.func_wrap(M, "ask", |c: C, id: u32, kind: u32, t: u32, tn: u32, h: u32, hn: u32| {
-        let o = Out::Ask(id, kind.min(2) as u8, line(&c, t, tn), line(&c, h, hn.min(200)));
+        let o = Out::Ask(id, if kind >= 10 { kind.min(10 + crate::feed::ENGINES.len() as u32 - 1) } else { kind.min(2) } as u8, line(&c, t, tn), line(&c, h, hn.min(200)));
         push(c, o)
     })?;
     l.func_wrap(M, "open", |c: C, p: u32, n: u32| {

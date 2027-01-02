@@ -106,6 +106,7 @@ widgets! {
     Link "baglanti" 4 Small LINK "Web bağlantısı" "Web link";
     Title "baslik" 4 Bar TITLE "Bölüm başlığı" "Section title";
     Search "ara" 4 Bar SEARCH "Arama kutusu" "Search box";
+    Google "google" 4 Bar SEARCH "Google arama çubuğu" "Google search bar";
     Top "enCok" 4 Wide STAR "En çok açtıklarım" "Most used apps";
     Recent "sonAcilan" 4 Wide HISTORY "Son açtıklarım" "Recently opened";
     Fresh "yeniler" 4 Wide AUTO_AWESOME "Yeni yüklenenler" "Newly installed";
@@ -706,6 +707,24 @@ fn small(q: &Q, cv: &mut Canvas, w: W) {
     q.mid(cv, &sub, 92.0, 152.0, 27.0, false, 172.0);
 }
 
+/// Windows Phone'daki arama çubuğu: düz beyaz alan, solda büyüteç, sağda tema renginde mikrofon
+fn google(q: &Q, cv: &mut Canvas, high: f32) {
+    let k = high / 150.0;
+    let (m, y) = (12.0 * k, q.h / 2.0);
+    let (x0, y0) = q.p(m, y - high / 2.0);
+    let (w, h) = ((q.w - 2.0 * m) * q.u, high * q.u);
+    cv.rect(Rect::new(x0, y0, w, h), WHITE);
+    cv.rect(Rect::new(x0 + w - h, y0, h, h), q.a.acc);
+    let at = |x: f32| q.p(x, y);
+    let (x, yy) = at(m + 66.0 * k);
+    cv.icon(ic::SEARCH, x, yy, 68.0 * k * q.u, Color::hex(0x2b2b2b));
+    let z = 52.0 * k * q.u;
+    let (x, _) = at(m + 122.0 * k);
+    cv.text_fit(l("Google'da ara", "Search Google"), x, yy + z * 0.35, Light, z, Color::hex(0x555555), x0 + w - h - x - 8.0 * q.u);
+    cv.icon(ic::MIC, x0 + w - h / 2.0, yy, 66.0 * k * q.u, crate::ground::ink(q.a.acc));
+    q.zone(cv, q.w - m - high, y - high / 2.0, high + m, high, 1);
+}
+
 fn bar(q: &Q, cv: &mut Canvas, w: W) {
     let (wd, m) = (q.w, 92.0);
     match w {
@@ -713,6 +732,7 @@ fn bar(q: &Q, cv: &mut Canvas, w: W) {
             let s = if q.t.name.is_empty() { l("Başlık", "Title") } else { &q.t.name };
             q.txt(cv, s, 24.0, 118.0, 74.0, false);
         }
+        W::Google => google(q, cv, 150.0),
         W::Search => {
             q.icon(cv, ic::SEARCH, 78.0, m, 66.0);
             q.txt(cv, l("Uygulama ara", "Search apps"), 140.0, 108.0, 46.0, false);
@@ -1101,6 +1121,7 @@ fn full(q: &Q, cv: &mut Canvas, w: W) {
         W::Title => {
             q.para(cv, if t.name.is_empty() { l("Başlık", "Title") } else { &t.name }, 12.0, 54.0, 40.0, 3);
         }
+        W::Google => google(q, cv, 58.0),
         W::Search => empty(q, cv, w, l("Uygulama ara", "Search apps")),
         W::Link => {
             let host = t.data.trim_start_matches("https://").trim_start_matches("http://");

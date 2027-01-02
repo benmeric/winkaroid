@@ -400,7 +400,7 @@ dependencies = [
 
 [[package]]
 name = "karo-android"
-version = "5.5.0"
+version = "5.6.0"
 dependencies = [
  "glow",
  "jni-sys",
@@ -412,7 +412,7 @@ dependencies = [
 
 [[package]]
 name = "karo-core"
-version = "5.5.0"
+version = "5.6.0"
 dependencies = [
  "ab_glyph",
  "ed25519-compact",
@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "karo-gl"
-version = "5.5.0"
+version = "5.6.0"
 dependencies = [
  "glow",
  "karo-core",
@@ -429,11 +429,11 @@ dependencies = [
 
 [[package]]
 name = "karo-kit"
-version = "5.5.0"
+version = "5.6.0"
 
 [[package]]
 name = "karo-pack"
-version = "5.5.0"
+version = "5.6.0"
 dependencies = [
  "ed25519-compact",
  "getrandom",
@@ -444,7 +444,7 @@ dependencies = [
 
 [[package]]
 name = "karo-preview"
-version = "5.5.0"
+version = "5.6.0"
 dependencies = [
  "glow",
  "karo-core",

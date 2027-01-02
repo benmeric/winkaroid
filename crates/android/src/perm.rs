@@ -32,6 +32,9 @@ pub fn state(e: &Env) -> u32 {
         (perm::CALENDAR, has("READ_CALENDAR")),
         (perm::AWAKE, service(e, "power").is_some_and(|m| e.bool("android/os/PowerManager", m, "isIgnoringBatteryOptimizations", "(Ljava/lang/String;)Z", &[l(e.str(crate::alarm::PKG))]))),
         (perm::FULL, v < 34 || service(e, "notification").is_some_and(|m| e.bool("android/app/NotificationManager", m, "canUseFullScreenIntent", "()Z", &[]))),
+        (perm::SECURE, crate::guard::secure(e)),
+        (perm::KEYS, crate::over::on()),
+        (perm::SWIPES, crate::over::swipes(e)),
     ] {
         if on {
             b |= bit;
@@ -84,7 +87,7 @@ fn dialog(e: &Env, bits: u32) -> bool {
     }
     went
 }
-fn page(e: &Env, action: &str, own: bool) -> bool {
+pub fn page(e: &Env, action: &str, own: bool) -> bool {
     let go = || {
         let x = match own {
             true => e.new(INTENT, "(Ljava/lang/String;Landroid/net/Uri;)V", &[l(e.str(action)), l(parse(e, &format!("package:{}", crate::alarm::PKG))?)])?,

@@ -94,10 +94,10 @@ pub fn draw(a: &App, cv: &mut Canvas) {
     crate::fun::touches(a, cv, &t);
     crate::drawer::toast(a, cv, &t);
     if a.cfg.status {
-        status_bar(a, cv, &t);
+        crate::bars::top(a, cv, &t, false);
     }
     if a.cfg.nav {
-        nav_bar(a, cv, &t);
+        crate::bars::keys(a, cv, &t, false, None);
     }
     if a.locked() {
         a.draw_lock(cv);
@@ -182,76 +182,11 @@ fn wall_uv(a: &App, (ww, wh): (f32, f32), r: Rect) -> [f32; 4] {
 
 // ---- üst ve alt çubuk ---------------------------------------------------------
 
-fn status_bar(a: &App, cv: &mut Canvas, t: &Theme) {
-    let (s, p) = (a.s, &a.phone);
-    let y = a.top / 2.0;
-    let m = 16.0 * s;
-    let off = t.fg.a(0.28);
-    let c = &a.clock;
-    let mut time = if a.cfg.show_clock { a.hhmm(c.hour, c.min) } else { String::new() };
-    if a.cfg.show_date {
-        let d = format!("{} {}", c.day, tr::month(c.month).chars().take(3).collect::<String>());
-        time = if time.is_empty() { d } else { format!("{d}  {time}") };
-    }
-    let w = cv.measure(&time, Bold, 13.5 * s);
-    // Şebeke: yükselen beş çubuk; saat soldaysa onun sağında başlar
-    let mut x = m;
-    if a.cfg.clock_at == 2 && !time.is_empty() {
-        cv.text(&time, x, y + 4.8 * s, Bold, 13.5 * s, t.fg);
-        x += w + 12.0 * s;
-    }
-    for i in 0..5 {
-        let h = (4.0 + i as f32 * 2.1) * s;
-        if !a.cfg.show_signal {
-            break;
-        }
-        let on = p.cell.is_some_and(|c| i <= c as usize);
-        cv.rect(Rect::new(x, y + 6.0 * s - h, 2.6 * s, h), if on { t.fg } else { off });
-        x += 4.2 * s;
-    }
-    x += 12.0 * s;
-    if let Some(w) = p.wifi.filter(|_| a.cfg.show_signal) {
-        cv.icon(ic::WIFI, x, y, 15.0 * s, t.fg.a(0.45 + 0.1375 * w as f32));
-    }
-    // Saat ve pil
-    let mut x = match a.cfg.clock_at {
-        0 => {
-            cv.text(&time, a.w - m - w, y + 4.8 * s, Bold, 13.5 * s, t.fg);
-            a.w - m - w
-        }
-        k => {
-            if k == 1 {
-                cv.text(&time, (a.w - w) / 2.0, y + 4.8 * s, Bold, 13.5 * s, t.fg);
-            }
-            a.w - m + 12.0 * s
-        }
-    };
-    if p.battery > 0 && a.cfg.show_battery {
-        let b = Rect::new(x - 34.0 * s, y - 5.0 * s, 20.0 * s, 10.5 * s);
-        cv.frame(b, 1.1 * s, t.fg);
-        cv.rect(Rect::new(b.x + b.w, b.y + 3.0 * s, 1.8 * s, 4.5 * s), t.fg);
-        let full = b.inset(2.3 * s);
-        let col = if p.battery <= 15 && !p.charging { Color::hex(0xe5483a) } else { t.fg };
-        cv.rect(Rect::new(full.x, full.y, full.w * p.battery.min(100) as f32 / 100.0, full.h), col);
-        let pct = format!("%{}", p.battery);
-        let pct = if tr::english() { format!("{}%", p.battery) } else { pct };
-        x = b.x - 5.0 * s - cv.measure(&pct, Light, 12.0 * s);
-        if a.cfg.percent {
-            cv.text(&pct, x, y + 4.3 * s, Light, 12.0 * s, t.fg);
-        } else {
-            x = b.x - 4.0 * s;
-        }
-        if a.saving() {
-            cv.icon(ic::ENERGY_SAVINGS_LEAF, x - 9.0 * s, y, 14.0 * s, Color::hex(0x49b35b));
-            x -= 15.0 * s;
-        }
-        if p.charging {
-            cv.icon(ic::BOLT, x - 9.0 * s, y, 13.0 * s, t.fg);
-        }
-    }
-}
-
 /// WinKaroid işareti: solda iki kutu, sağda antenli yarım baş. `z`: yarı yükseklik
+/// Çubukların başka uygulamalardaki çizimi için
+pub(crate) fn theme_of(a: &App) -> Theme {
+    a.theme()
+}
 pub(crate) fn logo(cv: &mut Canvas, cx: f32, cy: f32, z: f32, [up, down, c]: [Color; 3]) {
     // Çizim 205 birimlik yarı boya göre ölçülür; boşluk 21 birimdir.
     let k = z / 205.0;
@@ -282,50 +217,6 @@ pub(crate) fn logo(cv: &mut Canvas, cx: f32, cy: f32, z: f32, [up, down, c]: [Co
     cv.line(p(100.0, -180.0), p(135.0, -239.0), 15.5 * k, c);
     let (x, y) = p(135.0, -239.0);
     cv.disc(x, y, 7.75 * k, c);
-}
-
-fn nav_bar(a: &App, cv: &mut Canvas, t: &Theme) {
-    let s = a.s;
-    let r = Rect::new(0.0, a.h - a.bottom, a.w, a.bottom);
-    let (back, ink) = match a.cfg.nav_style {
-        1 => (t.acc, crate::ground::ink(t.acc)),
-        // Saydam çubuk yalnız ana sayfada; yazıların üstünde okunmaz olurdu.
-        2 if a.stack.is_empty() && a.page.abs() < 0.5 => (t.bg.a(0.0), if a.cfg.photo_bg() { WHITE } else { t.fg }),
-        _ => (t.bg.a(0.86), t.fg),
-    };
-    cv.rect(r, back);
-    if back.3 == 0 {
-        // Tuşlar kutuların üstünde de seçilsin diye alttan yumuşak bir gölge
-        let q = Rect::new(0.0, r.y - 34.0 * s, r.w, r.h + 34.0 * s);
-        let shade = if a.cfg.photo_bg() { crate::canvas::BLACK } else { t.bg };
-        cv.mesh(q, 1, 6, |_, y| shade.a((y * 1.5).min(1.0) * 0.86));
-    }
-    cv.hit(r, Hit::Block);
-    let third = a.w / 3.0;
-    for (i, id) in [Hit::NavBack, Hit::NavHome, Hit::NavSearch].into_iter().enumerate() {
-        let q = Rect::new(i as f32 * third, r.y, third, r.h);
-        let on = a.tilt.as_ref().filter(|z| z.hit == id).map_or(0.0, |z| z.amt);
-        let c = if a.cfg.nav_style == 1 { ink.a(1.0 - 0.4 * on) } else { ink.mix(t.acc, on) };
-        cv.save();
-        cv.transform(Mat::scale(1.0 - 0.16 * on, q.cx(), q.cy()));
-        match id {
-            Hit::NavBack => cv.icon(ic::ARROW_BACK, q.cx(), q.cy(), 25.0 * s, c),
-            Hit::NavHome => match a.cfg.nav_mark {
-                1 => {
-                    cv.disc(q.cx(), q.cy(), 8.5 * s, c);
-                }
-                2 => cv.frame(Rect::new(q.cx() - 9.0 * s, q.cy() - 9.0 * s, 18.0 * s, 18.0 * s), 2.2 * s, c),
-                3 => cv.icon(ic::HOME, q.cx(), q.cy(), 26.0 * s, c),
-                _ => logo(cv, q.cx(), q.cy() + 1.5 * s, 12.5 * s, [c; 3]),
-            },
-            _ => {
-                let i = [ic::SEARCH, ic::APPS, ic::NEWSPAPER, ic::NOTIFICATIONS, ic::SETTINGS, ic::FLASHLIGHT_ON][a.cfg.nav_right.min(5) as usize];
-                cv.icon(i, q.cx(), q.cy(), 25.0 * s, c)
-            }
-        }
-        cv.restore();
-        cv.hit(q, id);
-    }
 }
 
 /// Öğenin sayfa geçişi ve basınca eğilme dönüşümü. Çağıran `restore` yapmalıdır.
@@ -1517,7 +1408,7 @@ fn keyboard(a: &App, cv: &mut Canvas, t: &Theme) {
     cv.hit(area, Hit::Block);
     let (rh, g) = (50.0 * s, 2.5 * s);
     let finding = match a.input.as_ref().map(|i| &i.what) {
-        Some(w) => matches!(w, Ask::Web | Ask::Find | Ask::Ai(..)),
+        Some(w) => matches!(w, Ask::Web | Ask::On(_) | Ask::Find | Ask::Ai(..)) || crate::compose::engine(w).is_some(),
         None => a.rename.is_none(),
     };
     let text = a.input.as_ref().map(|i| i.text.as_str()).or(a.rename.as_ref().map(|r| r.1.as_str())).unwrap_or("");
