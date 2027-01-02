@@ -194,6 +194,9 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
                 perm("android.permission.READ_MEDIA_VISUAL_USER_SELECTED"),
                 perm("android.permission.READ_EXTERNAL_STORAGE"),
                 perm("android.permission.VIBRATE"),
+                // Radyo çalarken uyumamak ve telefonun saatine alarm kurmak için.
+                perm("android.permission.WAKE_LOCK"),
+                perm("com.android.alarm.permission.SET_ALARM"),
                 perm("android.permission.ACCESS_WIFI_STATE"),
                 perm("android.permission.EXPAND_STATUS_BAR"),
                 perm("android.permission.REQUEST_DELETE_PACKAGES"),

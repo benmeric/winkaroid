@@ -1,0 +1,27 @@
+{
+"id": "radyo",
+"ver": "1.0.0",
+"api": 4,
+"by": "WinKaroid",
+"kind": "app",
+"web": false,
+"shots": 3,
+"hosts": [
+"radio-browser.info"
+],
+"audio": true,
+"color": "a4262c",
+"icon": "l 28 34 70 12 4.5;c 70 12 2.3;p 12 34 88 34 88 86 12 86;C 33 60 16;c 33 60 10;P 56 44 80 44 80 54 56 54;l 70 42 70 56 2.6;C 61 70 5;C 75 70 5",
+"tr": {
+"name": "Radyo",
+"short": "Lumia'nın FM göstergesiyle dünyanın internet radyoları.",
+"long": "Göstergeyi kaydır, sıradaki istasyona geç. Ülkeye ve türe göre keşfet, adıyla ara, beğendiklerini sakla. 30 dakika sonra kendiliğinden susabilir.\n\nRadyo başka uygulamadayken de çalar, telefon çalınca susar. Android belleği boşaltırsa yayın kesilebilir.\n\nFM alıcısı değildir, internet kullanır. Liste topluluğun tuttuğu Radio Browser'dan gelir; açtığın istasyon dinlenme sayısı için oraya bildirilir.",
+"news": "İlk sürüm."
+},
+"en": {
+"name": "Radio",
+"short": "Internet radio from around the world on the Lumia FM dial.",
+"long": "Slide the dial to tune to the next station. Discover by country and genre, search by name and keep your favourites. It can stop by itself after 30 minutes.\n\nIt keeps playing while you use other apps and goes quiet during calls. Android may end it when memory runs low.\n\nThis is not an FM receiver, it uses the internet. The list comes from the community-run Radio Browser; the station you open is reported there for its play count.",
+"news": "First release."
+}
+}

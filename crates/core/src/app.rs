@@ -227,6 +227,8 @@ pub enum Event {
     Defaults(Vec<(usize, String)>),
     /// Mağaza uygulamasının web sayfasından haber
     Web(crate::mini::WebNews),
+    /// Yayın: 0 durdu, 1 bağlanıyor, 2 çalıyor, 3 açılamadı
+    Radio(u32),
     /// Mağaza uygulamasının istediği resim: (yer, resim kimliği)
     MiniImage { slot: u8, id: i64, image: Option<Image> },
     /// İki parmak: önceki ölçeğe oran
@@ -241,6 +243,12 @@ pub enum Action {
     Save(&'static str, String),
     Web(crate::mini::WebCmd),
     Media(crate::mini::MediaCmd),
+    /// İnternet yayınını çal; boş: durdur
+    Radio(String),
+    /// Telefonun saat uygulamasına alarm ya da geri sayım kurar
+    Alarm(crate::mini::Alarm),
+    /// Yazıyı Android'in paylaşma penceresine verir
+    ShareText(String),
     Http(Req),
     NewsImage { slot: u8, url: String },
     NetTest,
@@ -450,7 +458,8 @@ pub enum Ask {
     AiKey,
     AiModel,
     /// Mağaza uygulamasının istediği yazı: (kimlik, adres mi, başlık)
-    Mini(u32, bool, String),
+    /// Tür: 0 yazı, 1 adres, 2 uzun yazı
+    Mini(u32, u8, String),
 }
 #[derive(Clone, PartialEq, Debug)]
 pub struct Input {
@@ -768,6 +777,11 @@ pub struct App {
     pub(crate) mini: std::cell::RefCell<Option<crate::mini::Running>>,
     pub(crate) web_at: Option<[i32; 4]>,
     pub(crate) web_left: bool,
+    /// Mağaza uygulamasının bekleyen internet istekleri: (uygulama, kimlik)
+    pub(crate) mini_net: [Option<(String, u32)>; 4],
+    /// Boş yer bekleyen istekler: (uygulama, kimlik, adres)
+    pub(crate) mini_wait: Vec<(String, u32, String)>,
+    pub radio: u32,
     /// Parmak mağaza uygulamasının üstünde
     pub(crate) mini_down: bool,
     pub(crate) shop_tile: bool,
@@ -936,7 +950,7 @@ impl App {
         let tiles = read("duzen").and_then(|l| grid::load(&l, &mut uid, cfg.cols()));
         let usage = read("kullanim").unwrap_or_default();
         let mut app = App {
-            shop: Default::default(), mini: Default::default(), web_at: None, web_left: false, mini_down: false, shop_tile: read("magaza-karo").is_some(),
+            shop: Default::default(), mini: Default::default(), web_at: None, web_left: false, mini_net: Default::default(), mini_wait: vec![], radio: 0, mini_down: false, shop_tile: read("magaza-karo").is_some(),
             w: 1080.0, h: 2340.0, s: 2.75, top: 80.0, bottom: 0.0, inset: 0.0, density: 2.75,
             phone: Phone::default(), usage: load_usage(&usage), system_en: false,
             acc: cfg.accent(0), acc_from: cfg.accent(0), acc_to: cfg.accent(0), acc_t: 1.0, drift: 20.0, drift_v: 0.0, taps: vec![], touched: 0.0,
@@ -1464,6 +1478,10 @@ impl App {
             }
             Event::Touch { kind, x, y, t } => self.touch(kind, x, y, t),
             Event::Back => self.back(),
+            Event::Radio(n) => {
+                self.radio = n;
+                self.mini_tell(31, n, String::new());
+            }
             Event::MiniImage { slot, id, image } => {
                 let (w, h) = image.and_then(|i| self.put_image(Tex::Mini(slot), i)).unwrap_or_default();
                 self.mini_web(crate::mini::WebNews { kind: 21, n: slot as u32, text: format!("{id} {w} {h}") });

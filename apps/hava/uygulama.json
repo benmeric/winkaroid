@@ -1,0 +1,27 @@
+{
+"id": "hava",
+"ver": "1.0.0",
+"api": 4,
+"by": "WinKaroid",
+"kind": "app",
+"web": false,
+"shots": 3,
+"city": true,
+"hosts": [
+"open-meteo.com"
+],
+"color": "1673c4",
+"icon": "c 64 36 15;l 84 36 91 36 4;l 78.1 50.1 83.1 55.1 4;l 64 56 64 63 4;l 49.9 50.1 44.9 55.1 4;l 44 36 37 36 4;l 49.9 21.9 44.9 16.9 4;l 64 16 64 9 4;l 78.1 21.9 83.1 16.9 4;C 34 60 22.5;C 54 52 25.5;C 72 64 18.5;P 30 60 76 60 76 82.5 30 82.5;c 34 60 19;c 54 52 22;c 72 64 15;p 34 58 72 58 72 79 34 79",
+"tr": {
+"name": "Hava Durumu",
+"short": "Şehirlerinin saatlik ve 10 günlük tahmini, Lumia'daki gibi.",
+"long": "Zemin havaya göre renk değiştirir: açık gökyüzü, yağmur, kar, gece. Şimdi, saatlik ve 10 gün başlıkları arasında yana kaydır.\n\nHissedilen sıcaklık, nem, rüzgar, yağış ihtimali, UV, basınç, gün doğumu ve batımı var. En çok 8 şehir eklenir; derece ve rüzgar birimi seçilir.\n\nTahminler Open-Meteo'dan gelir.",
+"news": "İlk sürüm."
+},
+"en": {
+"name": "Weather",
+"short": "Hourly and 10 day forecast for your cities, the Lumia way.",
+"long": "The background follows the weather: clear sky, rain, snow, night. Swipe between now, hourly and 10 days.\n\nFeels like, humidity, wind, chance of rain, UV, pressure, sunrise and sunset. Up to 8 cities; pick your temperature and wind units.\n\nForecasts come from Open-Meteo.",
+"news": "First release."
+}
+}

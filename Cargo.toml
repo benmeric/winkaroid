@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/gl", "crates/android", "crates/pack", "crates/preview", "crates/kit", "apps/internet", "apps/fotograf", "apps/hesap"]
+members = ["crates/core", "crates/gl", "crates/android", "crates/pack", "crates/preview", "crates/kit", "apps/internet", "apps/fotograf", "apps/hesap", "apps/hava", "apps/saat", "apps/notlar", "apps/radyo"]
 default-members = ["crates/core", "crates/gl", "crates/android", "crates/pack", "crates/preview"]
 
 [workspace.package]
-version = "5.2.0"
+version = "5.3.0"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/benmeric/winkaroid"

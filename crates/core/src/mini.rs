@@ -11,7 +11,12 @@ use wasmi::{Caller, Config, Engine, Extern, Linker, Module, Store, StoreLimits, 
 pub const MINI: &str = "karo:u:";
 pub const SHOP: &str = "karo:magaza";
 /// Kit sürümü; daha yenisini isteyen uygulama kurulmaz.
-pub const API: u32 = 3;
+pub const API: u32 = 4;
+/// Mağaza uygulamalarının internet istekleri (aynı anda en çok dört)
+pub const NET_MINI: u8 = 24;
+pub const NET_MINI_END: u8 = 27;
+/// Bir yanıtın en çok boyu
+const NET_MAX: usize = 3 << 20;
 /// Resim yeri sayısı
 pub const SLOTS: u32 = 64;
 /// Mağaza paketlerinin imzasını doğrulayan açık anahtar (`anahtar/magaza.key` gizli olanıdır)
@@ -37,6 +42,12 @@ pub struct Card {
     pub photos: bool,
     /// Döviz kurlarını okur
     pub rates: bool,
+    /// Yalnız bu sunuculara bağlanabilir (alt alan adları içinde)
+    pub hosts: Vec<String>,
+    /// İnternet yayını çalar
+    pub audio: bool,
+    /// Seçili şehri bilir
+    pub city: bool,
     pub color: Color,
     pub icon: String,
     pub api: u32,
@@ -59,7 +70,8 @@ impl Card {
         let n = |k: &str| j.get(k).and_then(Json::num).unwrap_or(0.0) as u32;
         let c = Card {
             id, ver: crate::update::version(&t("ver"))?, name: both(j, "name", 24), short: both(j, "short", 90), long: both(j, "long", 1200),
-            news: both(j, "news", 400), by: t("by").chars().take(40).collect(), game: t("kind") == "game", web: yes("web"), photos: yes("photos"), rates: yes("rates"),
+            news: both(j, "news", 400), by: t("by").chars().take(40).collect(), game: t("kind") == "game", web: yes("web"), photos: yes("photos"), rates: yes("rates"), audio: yes("audio"), city: yes("city"),
+            hosts: j.get("hosts").map(|h| h.list().iter().filter_map(Json::text).map(String::from).take(8).collect()).unwrap_or_default(),
             color: Color::hex(u32::from_str_radix(&t("color"), 16).unwrap_or(0x5a6773)), icon: t("icon"), api: n("api").max(1), shots: n("shots").min(6) as u8, size: n("size"),
         };
         (!c.name[0].is_empty()).then_some(c)
@@ -179,10 +191,20 @@ pub struct WebNews {
     pub n: u32,
     pub text: String,
 }
+#[derive(Clone, Debug, PartialEq)]
+pub enum Alarm {
+    At(u32, u32, String),
+    In(u32, String),
+    Show,
+}
 enum Out {
+    Fetch(u32, String),
+    Radio(String),
+    Alarm(Alarm),
+    Share(String),
     Haptic,
     Close,
-    Ask(u32, bool, String, String),
+    Ask(u32, u8, String, String),
     Open(String),
     Toast(String),
     Web(WebCmd),
@@ -194,7 +216,7 @@ struct Host {
     /// Yalnız `wk_frame` sürerken geçerli tuval adresi, yoksa 0
     cv: usize,
     s: f32,
-    num: [f64; 13],
+    num: [f64; 14],
     seed: u64,
     out: Vec<Out>,
     wake: f32,
@@ -202,6 +224,9 @@ struct Host {
     dirty: bool,
     web: bool,
     photos: bool,
+    hosts: Vec<String>,
+    audio: bool,
+    city: String,
     rates: String,
     clips: u32,
     drawn: u32,
@@ -240,6 +265,12 @@ fn line(c: &C, p: u32, n: u32) -> String {
     words(c, p, n.min(2000)).replace('\n', " ")
 }
 
+/// Adres, izinli sunuculardan birinde ya da alt alan adında mı
+fn allowed(hosts: &[String], u: &str) -> bool {
+    let Some(rest) = u.strip_prefix("https://") else { return false };
+    let h = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !h.contains(['@', ':', '\\']) && hosts.iter().any(|a| h == a || h.strip_suffix(a.as_str()).is_some_and(|x| x.ends_with('.')))
+}
 fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
     const M: &str = "wk";
     l.func_wrap(M, "fill", |mut c: C, x: f32, y: f32, w: f32, h: f32, k: u32| {
@@ -359,7 +390,7 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
         }
     })?;
     l.func_wrap(M, "ask", |c: C, id: u32, kind: u32, t: u32, tn: u32, h: u32, hn: u32| {
-        let o = Out::Ask(id, kind == 1, line(&c, t, tn), line(&c, h, hn.min(200)));
+        let o = Out::Ask(id, kind.min(2) as u8, line(&c, t, tn), line(&c, h, hn.min(200)));
         push(c, o)
     })?;
     l.func_wrap(M, "open", |c: C, p: u32, n: u32| {
@@ -369,6 +400,38 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
     l.func_wrap(M, "toast", |c: C, p: u32, n: u32| {
         let o = Out::Toast(line(&c, p, n.min(300)));
         push(c, o)
+    })?;
+    l.func_wrap(M, "fetch", |mut c: C, id: u32, p: u32, n: u32| {
+        let u = line(&c, p, n);
+        // Bildirimde yazmayan sunucuya gidilmez.
+        if allowed(&c.data().hosts, &u) {
+            c.data_mut().wake = 1.0;
+            push(c, Out::Fetch(id, u));
+        }
+    })?;
+    l.func_wrap(M, "radio", |c: C, p: u32, n: u32| {
+        let u = line(&c, p, n);
+        if c.data().audio && (u.is_empty() || u.starts_with("https://")) {
+            push(c, Out::Radio(u));
+        }
+    })?;
+    l.func_wrap(M, "alarm", |c: C, k: u32, a: u32, b: u32, p: u32, n: u32| {
+        let t = line(&c, p, n.min(120));
+        push(c, Out::Alarm(match k {
+            0 => Alarm::At(a % 24, b % 60, t),
+            1 => Alarm::In(a.clamp(1, 86_400), t),
+            _ => Alarm::Show,
+        }))
+    })?;
+    l.func_wrap(M, "share", |c: C, p: u32, n: u32| {
+        let t = words(&c, p, n.min(60_000));
+        push(c, Out::Share(t))
+    })?;
+    // Seçili şehir: "ad;enlem;boylam" ya da boş
+    l.func_wrap(M, "city", |mut c: C, p: u32, cap: u32| -> i32 {
+        let s = c.data().city.clone();
+        let Some(Extern::Memory(m)) = c.get_export("memory") else { return 0 };
+        if s.len() > cap as usize || m.write(&mut c, p as usize, s.as_bytes()).is_err() { 0 } else { s.len() as i32 }
     })?;
     l.func_wrap(M, "copy", |c: C, p: u32, n: u32| {
         let o = Out::Copy(line(&c, p, n));
@@ -460,6 +523,7 @@ pub struct Running {
     pub id: String,
     pub web: bool,
     pub photos: bool,
+    city: bool,
     store: Store<Host>,
     alloc: TypedFunc<u32, u32>,
     draw: TypedFunc<(), ()>,
@@ -483,7 +547,7 @@ impl Running {
         let e = |x: wasmi::Error| x.to_string();
         let module = Module::new(&engine, code).map_err(e)?;
         let limits = StoreLimitsBuilder::new().memory_size(MEMORY).instances(1).memories(1).tables(2).build();
-        let host = Host { cv: 0, s: 1.0, num: [0.0; 13], seed: seed | 1, out: vec![], wake: f32::MAX, kv, dirty: false, web: card.web, photos: card.photos, rates: String::new(), clips: 0, drawn: 0, limits };
+        let host = Host { cv: 0, s: 1.0, num: [0.0; 14], seed: seed | 1, out: vec![], wake: f32::MAX, kv, dirty: false, web: card.web, photos: card.photos, rates: String::new(), hosts: card.hosts.clone(), audio: card.audio, city: String::new(), clips: 0, drawn: 0, limits };
         let mut store = Store::new(&engine, host);
         store.limiter(|h| &mut h.limits);
         store.set_fuel(FUEL).map_err(e)?;
@@ -491,7 +555,7 @@ impl Running {
         link(&mut l).map_err(|x| x.to_string())?;
         let i = l.instantiate_and_start(&mut store, &module).map_err(e)?;
         Ok(Running {
-            id: card.id.clone(), web: card.web, photos: card.photos,
+            id: card.id.clone(), web: card.web, photos: card.photos, city: card.city,
             alloc: i.get_typed_func(&store, "wk_alloc").map_err(e)?,
             draw: i.get_typed_func(&store, "wk_frame").map_err(e)?,
             touch: i.get_typed_func(&store, "wk_touch").map_err(e)?,
@@ -523,7 +587,7 @@ impl Running {
         Ok((p, s.len() as u32))
     }
     /// Bir kare çizer; `num`: kit'teki sayılar
-    pub fn frame(&mut self, cv: &mut Canvas, s: f32, num: [f64; 13]) {
+    pub fn frame(&mut self, cv: &mut Canvas, s: f32, num: [f64; 14]) {
         cv.save();
         let h = self.store.data_mut();
         (h.cv, h.s, h.num, h.wake, h.clips, h.drawn) = (cv as *mut Canvas as usize, s, num, f32::MAX, 0, 0);
@@ -608,10 +672,13 @@ impl App {
         let acc = self.acc;
         let num = [
             (self.w / s) as f64, (self.h / s) as f64, (self.top / s) as f64, (self.bottom / s) as f64, self.now, self.clock.epoch_ms as f64, b(self.cfg.dark),
-            b(crate::tr::english()), u32::from_be_bytes([acc.0, acc.1, acc.2, 255]) as f64, b(self.saving()), 0.0, b(self.live.net.vpn), self.clock.hour as f64 + self.clock.min as f64 / 60.0,
+            b(crate::tr::english()), u32::from_be_bytes([acc.0, acc.1, acc.2, 255]) as f64, b(self.saving()), 0.0, b(self.live.net.vpn), self.clock.hour as f64 + self.clock.min as f64 / 60.0, self.radio as f64,
         ];
         if let (Some(x), true) = (&self.rates, r.store.data().rates.is_empty()) {
             r.store.data_mut().rates = x.per_eur.iter().fold(format!("{};EUR 1", x.date), |a, (k, v)| a + &format!(";{k} {v}"));
+        }
+        if r.city {
+            r.store.data_mut().city = self.city.as_ref().map_or(String::new(), |c| format!("{};{};{}", c.0.replace(';', ","), c.1, c.2));
         }
         r.frame(cv, s, num);
         if let Some(e) = &r.dead {
@@ -655,6 +722,37 @@ impl App {
             });
         }
     }
+    /// İnternet yanıtı: "1" ve metin ya da "0" ve hata
+    pub(crate) fn mini_got(&mut self, tag: u8, body: Result<String, String>) {
+        let Some((id, k)) = self.mini_net.get_mut((tag - NET_MINI) as usize).and_then(Option::take) else { return };
+        // Boşalan yere sıradaki istek geçer; kapanmış uygulamanınki atılır.
+        let open = self.mini.borrow().as_ref().map(|r| r.id.clone());
+        self.mini_wait.retain(|w| open.as_ref() == Some(&w.0));
+        if !self.mini_wait.is_empty() {
+            let (id, k, url) = self.mini_wait.remove(0);
+            self.mini_net[(tag - NET_MINI) as usize] = Some((id, k));
+            self.actions.push(Action::Http(crate::app::Req { tag, url, ..Default::default() }));
+        }
+        // Yanıt geldiğinde başka uygulama açıksa atılır.
+        if self.mini.borrow().as_ref().is_some_and(|r| r.id == id) {
+            let s = match body {
+                Ok(b) if b.len() <= NET_MAX => format!("1{b}"),
+                Ok(_) => "0".into(),
+                Err(e) => format!("0{}", crate::feed::explain(&e)),
+            };
+            self.mini_tell(30, k, s);
+            self.mini_out();
+        }
+    }
+    /// İzinden bağımsız haber (kendi isteğinin sonucu)
+    pub(crate) fn mini_tell(&mut self, kind: u32, n: u32, text: String) {
+        if let Some(r) = self.mini.get_mut() {
+            r.run(|r| {
+                let (p, len) = r.give(&text)?;
+                r.news.call(&mut r.store, (kind, n, p, len))
+            });
+        }
+    }
     pub(crate) fn mini_web(&mut self, w: WebNews) {
         if let Some(r) = self.mini.get_mut().as_mut().filter(|r| r.web || r.photos) {
             r.run(|r| {
@@ -672,7 +770,7 @@ impl App {
         let id = r.id.clone();
         if let Some(s) = saved {
             self.actions.push(Action::Save(crate::pages::shop::file("veri", &id), s.clone()));
-            self.shop.data.insert(id, s);
+            self.shop.data.insert(id.clone(), s);
         }
         let mut again = false;
         for o in out {
@@ -704,6 +802,31 @@ impl App {
                 Out::Toast(s) => {
                     self.say(s);
                     again = true;
+                }
+                Out::Fetch(k, url) => match self.mini_net.iter().position(|n| n.is_none()) {
+                    Some(i) => {
+                        self.mini_net[i] = Some((id.clone(), k));
+                        self.actions.push(Action::Http(crate::app::Req { tag: NET_MINI + i as u8, url, ..Default::default() }));
+                    }
+                    None => {
+                        self.mini_wait.retain(|w| w.0 == id);
+                        if self.mini_wait.len() < 8 {
+                            self.mini_wait.push((id.clone(), k, url));
+                        } else {
+                            self.mini_tell(30, k, "0".into());
+                        }
+                    }
+                },
+                Out::Radio(u) => self.actions.push(Action::Radio(u)),
+                Out::Alarm(a) => {
+                    if self.in_mini() {
+                        self.actions.push(Action::Alarm(a));
+                    }
+                }
+                Out::Share(t) => {
+                    if self.in_mini() {
+                        self.actions.push(Action::ShareText(t));
+                    }
                 }
                 Out::Media(m) => self.actions.push(Action::Media(m)),
                 Out::Rates => self.want_rates(),
@@ -804,6 +927,13 @@ mod tests {
             assert_eq!(unb64(&b64(s.as_bytes())).as_deref(), Some(s.as_bytes()));
         }
         assert_eq!((b64(b"ab"), unb64("a*b")), ("YWI=".into(), None));
+    }
+    #[test]
+    fn hosts() {
+        let h = vec!["open-meteo.com".to_string()];
+        for (u, ok) in [("https://api.open-meteo.com/v1", true), ("https://open-meteo.com", true), ("https://evilopen-meteo.com/", false), ("http://api.open-meteo.com", false), ("https://x.com/open-meteo.com", false), ("https://open-meteo.com@x.com/", false), ("https://x.com?.open-meteo.com", false)] {
+            assert_eq!(allowed(&h, u), ok, "{u}");
+        }
     }
     #[test]
     fn unsigned_is_refused() {

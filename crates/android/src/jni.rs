@@ -47,6 +47,13 @@ pub fn z(v: bool) -> jvalue {
     jvalue { z: v as u8 }
 }
 
+/// Biten iş parçacığı Android'den ayrılmalıdır, yoksa sistem uygulamayı kapatır.
+pub fn detach() {
+    let vm = VM.load(Ordering::SeqCst);
+    if !vm.is_null() {
+        unsafe { ((**vm).DetachCurrentThread.unwrap())(vm) };
+    }
+}
 /// Bu iş parçacığını JVM'e bağlar (iş parçacıkları süreç boyunca yaşar).
 pub fn attach() -> Option<Env> {
     let vm = VM.load(Ordering::SeqCst);

@@ -44,6 +44,11 @@ mod sys {
         pub fn open(p: *const u8, n: usize);
         pub fn toast(p: *const u8, n: usize);
         pub fn copy(p: *const u8, n: usize);
+        pub fn fetch(id: u32, p: *const u8, n: usize);
+        pub fn radio(p: *const u8, n: usize);
+        pub fn alarm(k: u32, a: u32, b: u32, p: *const u8, n: usize);
+        pub fn share(p: *const u8, n: usize);
+        pub fn city(p: *mut u8, cap: usize) -> i32;
         pub fn image(slot: u32, x: f32, y: f32, w: f32, h: f32, u0: f32, v0: f32, u1: f32, v1: f32, a: f32);
         pub fn raw(slot: u32, p: *const u8, w: u32, h: u32);
         pub fn rates(p: *mut u8, cap: usize) -> i32;
@@ -126,6 +131,46 @@ pub fn toast(s: &str) {
 /// Panoya kopyalar.
 pub fn copy(s: &str) {
     unsafe { sys::copy(s.as_ptr(), s.len()) }
+}
+/// Uzun yazı ister; sonucu `App::text` ile gelir.
+pub fn ask_long(id: u32, text: &str, hint: &str) {
+    unsafe { sys::ask(id, 2, text.as_ptr(), text.len(), hint.as_ptr(), hint.len()) }
+}
+/// Bildirimdeki `hosts` sunucularından metin ister; sonucu `App::got` ile gelir.
+pub fn fetch(id: u32, url: &str) {
+    unsafe { sys::fetch(id, url.as_ptr(), url.len()) }
+}
+/// İnternet yayınını çalar (`""`: durdurur); uygulama kapansa da sürer. Durumu `radio_state`.
+pub fn radio(url: &str) {
+    unsafe { sys::radio(url.as_ptr(), url.len()) }
+}
+/// 0 durdu, 1 bağlanıyor, 2 çalıyor, 3 açılamadı
+pub fn radio_state() -> u32 {
+    unsafe { sys::num(13) as u32 }
+}
+/// Telefonun saat uygulamasına alarm kurar.
+pub fn alarm(hour: u32, min: u32, name: &str) {
+    unsafe { sys::alarm(0, hour, min, name.as_ptr(), name.len()) }
+}
+/// Telefonun saat uygulamasında geri sayım başlatır.
+pub fn countdown(secs: u32, name: &str) {
+    unsafe { sys::alarm(1, secs, 0, name.as_ptr(), name.len()) }
+}
+pub fn show_alarms() {
+    unsafe { sys::alarm(2, 0, 0, core::ptr::null(), 0) }
+}
+/// Yazıyı Android'in paylaşma penceresine verir.
+pub fn share(s: &str) {
+    unsafe { sys::share(s.as_ptr(), s.len()) }
+}
+/// WinKaroid'de seçili şehir: (ad, enlem, boylam)
+pub fn city() -> Option<(String, f64, f64)> {
+    let mut v = vec![0u8; 200];
+    let n = unsafe { sys::city(v.as_mut_ptr(), v.len()) };
+    v.truncate(n.max(0) as usize);
+    let s = String::from_utf8(v).ok()?;
+    let mut p = s.split(';');
+    Some((p.next()?.into(), p.next()?.parse().ok()?, p.next()?.parse().ok()?))
 }
 /// Döviz kurları: (tarih, [(para, 1 avro kaç eder)]). Henüz yoksa WinKaroid ister, sonraki karelerde gelir.
 pub fn rates() -> Option<(String, Vec<(String, f64)>)> {
@@ -227,7 +272,7 @@ pub mod web {
     pub fn find(s: &str) {
         cmd(8, s)
     }
-    /// Seçenekler: her harf bir ayar. j: JavaScript, c: çerez, t: izleyici engelle, d: masaüstü görünümü, n: gece, 1..5: yazı boyu
+    /// Seçenekler: her harf bir ayar. j: JavaScript, c: çerez, t: izleyici engelle, d: masaüstü görünümü, n: koyu tema, i: resimsiz, 1..5: yazı boyu
     pub fn options(s: &str) {
         cmd(9, s)
     }
@@ -274,11 +319,15 @@ pub enum Web {
     /// Site simgesi: 32x32 RGBA, base64
     Icon(String),
     /// Sayfa görünmeye başladı; betikler çalışabilir
-    Ready,
+    /// `true`: telefon eski, koyu sayfayı uygulama kendisi yapmalı
+    Ready(bool),
+    /// Sayfa kendi içinde adres değiştirdi (YouTube gibi)
+    Url(String),
     /// WinKaroid'in başka yerinden açılan adres
     Open(String),
 }
 
+pub mod json;
 pub mod wp;
 
 /// Bir karelik çizim ve dokunma alanları
@@ -403,6 +452,10 @@ pub trait App {
     fn text(&mut self, _id: u32, _s: String) {}
     fn web(&mut self, _e: Web) {}
     fn media(&mut self, _e: Media) {}
+    /// `fetch` sonucu: metin ya da hata yazısı
+    fn got(&mut self, _id: u32, _r: Result<String, String>) {}
+    /// Yayının durumu değişti
+    fn radio(&mut self, _n: u32) {}
     /// İki parmakla büyütme: önceki ölçeğe oran
     fn pinch(&mut self, _k: f32) {}
 }
@@ -464,6 +517,14 @@ impl<A: App> Shell<A> {
             }
             22 => Media::Saved(n > 0),
             23 => Media::Access(n),
+            30 => {
+                let r = match s.strip_prefix('1') {
+                    Some(b) => Ok(b.to_string()),
+                    None => Err(s.get(1..).unwrap_or("").to_string()),
+                };
+                return self.app.got(n, r);
+            }
+            31 => return self.app.radio(n),
             _ => return self.news(k, n, s),
         };
         self.app.media(m);
@@ -481,7 +542,8 @@ impl<A: App> Shell<A> {
             8 => Web::Failed(s),
             9 => Web::Found(n),
             11 => Web::Icon(s),
-            13 => Web::Ready,
+            13 => Web::Ready(n > 0),
+            15 => Web::Url(s),
             14 => Web::Open(s),
             _ => Web::Held(n > 0, s),
         });

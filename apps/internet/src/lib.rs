@@ -54,6 +54,7 @@ const READ: u32 = 38;
 const TRANSLATE: u32 = 39;
 const VPN: u32 = 40;
 const SCENE: u32 = 41;
+const REOPEN: u32 = 42;
 const SITE: u32 = 100;
 const UNPIN: u32 = 200;
 const ENGINE: u32 = 300;
@@ -61,6 +62,8 @@ const ZOOM: u32 = 320;
 const OPEN: u32 = 400;
 const CLOSE: u32 = 500;
 const ADDON: u32 = 600;
+/// Koyu sayfalar eklentisi listede ikincidir.
+const DARK: u32 = ADDON + 2;
 const PAST: u32 = 700;
 // Yazı girişleri
 const ASK_URL: u32 = 1;
@@ -128,6 +131,10 @@ struct Net {
     /// Başlangıç arkasındaki manzara
     scene: bool,
     on: [bool; addons::LIST.len()],
+    /// Telefon eski: koyu sayfayı betik yapar
+    old_dark: bool,
+    /// Kapatılan sekmeler (bu oturumda)
+    closed: Vec<String>,
     wiped: f64,
 }
 
@@ -249,7 +256,7 @@ impl Net {
     }
     fn options(&self) {
         let mut o = self.zoom.to_string();
-        for (on, c) in [(self.js, 'j'), (self.cookies, 'c'), (self.is("reklam"), 't'), (self.desktop, 'd'), (self.is("veri"), 'i')] {
+        for (on, c) in [(self.js, 'j'), (self.cookies, 'c'), (self.is("reklam"), 't'), (self.desktop, 'd'), (self.is("veri"), 'i'), (self.is("koyu"), 'n')] {
             if on {
                 o.push(c);
             }
@@ -264,7 +271,7 @@ impl Net {
     /// Açık eklentileri öndeki sayfada çalıştırır.
     fn run_addons(&self) {
         for (i, a) in addons::LIST.iter().enumerate() {
-            if self.on[i] && !a.6.is_empty() {
+            if self.on[i] && !a.6.is_empty() && (a.0 != "koyu" || self.old_dark) {
                 web::script(&addons::wrap(a.0, a.6));
             }
         }
@@ -306,6 +313,7 @@ impl Net {
         }
         if i < self.tabs.len() {
             let t = self.tabs.remove(i);
+            self.closed.push(t.url.clone());
             self.total = self.total.saturating_add(t.blocked);
             self.save();
             web::close_tab(t.id);
@@ -322,6 +330,7 @@ impl Net {
         self.save();
         self.tabs.clear();
         self.past.clear();
+        self.closed.clear();
         (self.view, self.cur, self.sheet, self.find, self.desktop, self.wiped) = (View::Start, 0, None, None, false, now());
         haptic();
     }
@@ -389,7 +398,7 @@ impl Net {
             rows.extend([
                 (lang("sekmeler", "tabs"), "", TABS), (lang("yeni sekme", "new tab"), "", NEW),
                 (if self.pinned(&url).is_some() { lang("sık kullanılanlardan çıkar", "remove from frequent") } else { lang("sık kullanılanlara ekle", "add to frequent") }, "", PIN),
-                (lang("okuma görünümü", "reading view"), yes(reading), READ), (lang("sayfada bul", "find on page"), "", FIND),
+                (lang("koyu sayfalar", "dark pages"), yes(self.is("koyu")), DARK), (lang("okuma görünümü", "reading view"), yes(reading), READ), (lang("sayfada bul", "find on page"), "", FIND),
                 (lang("sayfayı çevir", "translate page"), "", TRANSLATE), (lang("sayfayı paylaş", "share page"), "", SHARE), (lang("bağlantıyı kopyala", "copy link"), "", COPY),
                 (lang("masaüstü sürümü", "desktop version"), yes(self.desktop), DESKTOP), (lang("engellenenler", "blocked"), &blocked, SHIELD),
                 (lang("son gezilenler", "recent"), "", RECENT), (lang("eklentiler", "extensions"), "", ADDONS),
@@ -601,7 +610,13 @@ impl Net {
         ui.para(s, m, end + 18.0, 15.0, ui.dim, ui.w - 2.0 * m, 3);
         self.scroll.max = (end + 70.0 + self.scroll.y - r.y - r.h).max(0.0);
         ui.unclip();
-        let low = self.bar.draw(ui, &[(lang("hepsini sil", "erase everything"), "", ERASE), (lang("son gezilenler", "recent"), "", RECENT), (lang("ayarlar", "settings"), "", SETTINGS)], DOTS);
+        let last = self.closed.last().map(|u| host(u).to_string()).unwrap_or_default();
+        let mut rows = vec![(lang("hepsini sil", "erase everything"), "", ERASE)];
+        if !last.is_empty() {
+            rows.push((lang("kapatılanı aç", "reopen closed"), last.as_str(), REOPEN));
+        }
+        rows.extend([ (lang("son gezilenler", "recent"), "", RECENT), (lang("ayarlar", "settings"), "", SETTINGS)]);
+        let low = self.bar.draw(ui, &rows, DOTS);
         wp::round(ui, ui.w / 2.0, low + BAR / 2.0, "add", NEW, true);
     }
     fn recent(&mut self, ui: &mut Ui) {
@@ -691,7 +706,7 @@ impl App for Net {
         web::erase();
         Net {
             view: View::Start, from: View::Start, bar: Bar::default(), scroll: Scroll::default(), sheet: None, tabs: vec![], cur: 0, ids: 0, find: None, pins, shown: vec![], past: vec![],
-            total: at(4, 0), engine: (at(0, 0) as usize).min(ENGINES.len() - 1), js: at(1, 1) > 0, cookies: at(2, 1) > 0, desktop: false, zoom: at(3, 2).clamp(1, 5), scene: at(5, 1) > 0, on, wiped: -9.0,
+            total: at(4, 0), engine: (at(0, 0) as usize).min(ENGINES.len() - 1), js: at(1, 1) > 0, cookies: at(2, 1) > 0, desktop: false, zoom: at(3, 2).clamp(1, 5), scene: at(5, 1) > 0, on, old_dark: false, closed: vec![], wiped: -9.0,
         }
     }
     fn draw(&mut self, ui: &mut Ui) {
@@ -783,6 +798,12 @@ impl App for Net {
             }
             ELSEWHERE => open(&url),
             VPN => open("vpn:"),
+            REOPEN => {
+                if let Some(u) = self.closed.pop() {
+                    self.view = View::Start;
+                    self.go(u);
+                }
+            }
             YES => match sheet {
                 Some(Sheet::File(u)) => web::download(&u),
                 Some(Sheet::Outside(u)) => open(&u),
@@ -828,6 +849,10 @@ impl App for Net {
                     self.on[i] = !self.on[i];
                     self.options();
                     self.save();
+                    if addons::LIST[i].0 == "koyu" {
+                        // Sayfalar yeni temayla baştan kurulur, geri geçmişi sıfırlanır.
+                        self.tabs.iter_mut().for_each(|t| t.nav = 0);
+                    }
                     if !self.tabs.is_empty() {
                         web::reload();
                     }
@@ -935,7 +960,16 @@ impl App for Net {
                     self.run_addons();
                 }
             }
-            Web::Ready => self.run_addons(),
+            Web::Ready(old) => {
+                self.old_dark = old;
+                self.run_addons()
+            }
+            Web::Url(u) => {
+                if t.url != u {
+                    (t.url, t.reading) = (u, false);
+                    self.run_addons();
+                }
+            }
             Web::Progress(n) => t.progress = n,
             Web::Title(s) => {
                 let u = t.url.clone();
@@ -955,7 +989,13 @@ impl App for Net {
             Web::Icon(_) => {}
             Web::Blocked(n) => t.blocked = n,
             Web::Nav(n) => t.nav = n,
-            Web::Outside(u) => self.sheet = Some(Sheet::Outside(u)),
+            Web::Outside(u) => {
+                if ["tel:", "mailto:", "geo:", "market:"].iter().any(|p| u.starts_with(p)) {
+                    self.sheet = Some(Sheet::Outside(u));
+                } else {
+                    toast(lang("Sayfa başka bir uygulama açmak istedi, açılmadı", "The page tried to open another app; it was not opened"));
+                }
+            }
             Web::Download(u) => (t.busy, self.sheet) = (false, Some(Sheet::File(u))),
             Web::Failed(s) => (t.failed, t.busy) = (Some(s), false),
             Web::Held(image, u) if u.starts_with("https://") => {

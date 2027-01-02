@@ -270,6 +270,11 @@ pub fn run(rx: Receiver<Msg>) {
                 Action::Measure(n) => sys::fetch(sys::Net::Measure(n)),
                 Action::Web(c) => crate::web::run(c),
                 Action::Media(c) => crate::media::run(c),
+                Action::Radio(u) => crate::radio::play(u),
+                Action::Alarm(a) => crate::activity::on_ui(move |e| crate::radio::alarm(e, &a)),
+                Action::ShareText(t) => crate::activity::on_ui(move |e| {
+                    crate::web::share(e, &t);
+                }),
                 Action::Paste => sys::paste(),
                 Action::Copy(s) => sys::copy(s),
                 Action::Providers => store::work(Task::Providers),

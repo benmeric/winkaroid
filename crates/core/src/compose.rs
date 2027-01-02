@@ -341,7 +341,7 @@ fn card(a: &App, cv: &mut Canvas, t: &Theme, what: &Ask, txt: &str) {
         Ask::Group(_) | Ask::Regroup(_) => (l("Grubun adı", "Group name"), l("Örnek: Oyunlar", "Example: Games")),
         Ask::Web | Ask::Find | Ask::Ai(..) => ("", ""),
     };
-    let long = matches!(what, Ask::Note(_));
+    let long = matches!(what, Ask::Note(_) | Ask::Mini(_, 2, _));
     let z = 19.0 * s;
     let m = 12.0 * s;
     let inner = a.w - 2.0 * m - 68.0 * s;

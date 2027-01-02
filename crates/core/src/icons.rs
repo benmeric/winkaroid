@@ -203,6 +203,8 @@ pub const COMPUTER: char = '\u{e30a}';
 pub const OPEN_IN_NEW: char = '\u{e895}';
 pub const STOREFRONT: char = '\u{ea12}';
 pub const CONTENT_COPY: char = '\u{e14d}';
+pub const CHECK_BOX: char = '\u{e834}';
+pub const CHECK_BOX_OUTLINE_BLANK: char = '\u{e835}';
 pub const FUNCTIONS: char = '\u{e24a}';
 pub const STRAIGHTEN: char = '\u{e41c}';
 pub const SCALE: char = '\u{eb5f}';
@@ -431,6 +433,8 @@ pub fn named(s: &str) -> Option<char> {
         "open_in_new" => OPEN_IN_NEW,
         "storefront" => STOREFRONT,
         "content_copy" => CONTENT_COPY,
+        "check_box" => CHECK_BOX,
+        "check_box_outline_blank" => CHECK_BOX_OUTLINE_BLANK,
         "functions" => FUNCTIONS,
         "straighten" => STRAIGHTEN,
         "scale" => SCALE,

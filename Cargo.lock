@@ -38,6 +38,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-hava"
+version = "1.0.0"
+dependencies = [
+ "karo-kit",
+]
+
+[[package]]
 name = "app-hesap"
 version = "1.0.0"
 dependencies = [
@@ -46,6 +53,27 @@ dependencies = [
 
 [[package]]
 name = "app-internet"
+version = "1.0.0"
+dependencies = [
+ "karo-kit",
+]
+
+[[package]]
+name = "app-notlar"
+version = "1.0.0"
+dependencies = [
+ "karo-kit",
+]
+
+[[package]]
+name = "app-radyo"
+version = "1.0.0"
+dependencies = [
+ "karo-kit",
+]
+
+[[package]]
+name = "app-saat"
 version = "1.0.0"
 dependencies = [
  "karo-kit",
@@ -371,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "karo-android"
-version = "5.2.0"
+version = "5.3.0"
 dependencies = [
  "glow",
  "jni-sys",
@@ -383,7 +411,7 @@ dependencies = [
 
 [[package]]
 name = "karo-core"
-version = "5.2.0"
+version = "5.3.0"
 dependencies = [
  "ab_glyph",
  "ed25519-compact",
@@ -392,7 +420,7 @@ dependencies = [
 
 [[package]]
 name = "karo-gl"
-version = "5.2.0"
+version = "5.3.0"
 dependencies = [
  "glow",
  "karo-core",
@@ -400,11 +428,11 @@ dependencies = [
 
 [[package]]
 name = "karo-kit"
-version = "5.2.0"
+version = "5.3.0"
 
 [[package]]
 name = "karo-pack"
-version = "5.2.0"
+version = "5.3.0"
 dependencies = [
  "ed25519-compact",
  "getrandom",
@@ -415,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "karo-preview"
-version = "5.2.0"
+version = "5.3.0"
 dependencies = [
  "glow",
  "karo-core",

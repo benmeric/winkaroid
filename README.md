@@ -16,13 +16,13 @@
 
 I loved the tiles of Windows Phone but could not give up Android, so I put the two together. WinKaroid is a complete
 home screen written in Rust: tiles that turn and show what is going on, an app list a swipe away, and a look you can
-change down to a single tile. The whole app is about 6.6 MB. No ads, no account, nothing locked.
+change down to a single tile. The whole app is about 6.7 MB. No ads, no account, nothing locked.
 
 <p align="center"><img src="docs/demo.webp" alt="Tiles turning, themes changing, the app list and the left page" width="300"></p>
 
 | | |
 |---|---|
-| **Size** | about 6.6 MB |
+| **Size** | about 6.7 MB |
 | **Runs on** | Android 8.0 and later, 64 and 32 bit ARM |
 | **Speaks** | English and Turkish |
 | **Price** | free, every feature included |
@@ -52,7 +52,7 @@ gestures. Keep three looks of your own, and copy your whole setup as text to bac
 
 ## A store of its own
 
-<img src="docs/store.jpg" alt="The store, the Internet start page, Photos and the scientific calculator" width="100%">
+<img src="docs/store.jpg" alt="The store, the Internet start page, Weather and Radio" width="100%">
 
 The store from the Lumia days is back, with small apps written in Rust. They are **not APKs**: each one is a signed
 WebAssembly package that runs inside WinKaroid. An app can draw, take touches and keep its own notes. It cannot see your
@@ -60,12 +60,16 @@ files, contacts or notifications. It reaches the web or your photos only if its 
 
 - **Internet** is a browser in the spirit of Windows Phone that leaves no trace. Frequent sites on tiles, the address bar
   at the bottom, up to 8 tabs with previews. Extensions are built in: ad and tracker blocker, cookie pop-up hider, dark
-  pages, data saver and more, plus a reading view and translation. One red button wipes history, cookies and cache.
+  pages (the site's own dark theme when it has one), data saver and more, plus a reading view and translation. One red button wipes history, cookies and cache.
   Android's own WebView draws the pages. There is no built-in VPN: WinKaroid has no servers, so it shows and opens the
   phone's own VPN instead.
 - **Photos** groups your pictures by month and album, zooms with two fingers, and edits a copy: crop, rotate, light,
   colour and filters. Android asks for access when you first open it. The app has no internet.
 - **Calculator** has standard, scientific and programmer keys, a history, and a converter for units and currencies.
+- **Weather** shows now, hourly and 10 days for up to 8 cities, on a background that follows the sky.
+- **Radio** tunes internet stations on the FM dial from the Lumia, by country, genre or name, with favourites.
+- **Clock** has an alarm with number wheels, a world clock, a stopwatch and a timer. Alarms ring in the phone's own clock app.
+- **Notes** keeps text, to-dos and bullets on coloured tiles. They stay on the phone.
 
 ## Easy on the battery
 
@@ -123,6 +127,7 @@ Data comes straight from these public sources, and only for the features you use
 - Subscriber counter: the public `www.youtube.com` page of the channel you type
 - Store: the app list and packages come from this repository through `raw.githubusercontent.com`, when you open the store or install an app
 - Internet: the pages you open, Google Translate when you ask for a translation, and the search engine you pick (DuckDuckGo unless you change it). Android's WebView may check addresses with Google Safe Browsing. Your provider and the sites still see your visit.
+- Radio: the station list comes from `*.api.radio-browser.info`, which also counts the station you open. The sound comes straight from the station.
 - Updates: `api.github.com` about every 12 hours, and a download from `github.com` only when you ask for it. The about page also reads the donation link from `raw.githubusercontent.com`.
 - AI: only if you enter **your own** API key and ask something. The key is kept in WinKaroid's private folder on the phone and is sent only to the service you chose. This repository and the APK contain no API keys.
 
@@ -172,5 +177,6 @@ Found a bug, or miss something from Windows Phone? [Open an issue](https://githu
 | Open Sans | OFL 1.1 |
 | Material Symbols | Apache 2.0 |
 | Weather by Open-Meteo.com and MET Norway | CC BY 4.0 |
+| Station list by Radio Browser | public domain |
 
 An independent project, not affiliated with Microsoft or Google. Windows and Android are trademarks of their owners.

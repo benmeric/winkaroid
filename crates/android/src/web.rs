@@ -10,7 +10,7 @@ use crate::sys::{parse, service};
 use jni_sys::{jvalue, JNIEnv};
 use karo_core::mini::{WebCmd, WebNews};
 use karo_core::Event;
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::Mutex;
 
 const VIEW: &str = "android/view/View";
@@ -44,6 +44,8 @@ pub const PICK_FILE: i32 = 53;
 /// İstenen yer; gizliyse `None`
 static PLACE: Mutex<Option<[i32; 4]>> = Mutex::new(None);
 static OPTIONS: Mutex<String> = Mutex::new(String::new());
+/// Koyu sayfayı web motorunun kendisi yapabiliyor (Android 13 ve sonrası)
+static DARK_OK: AtomicBool = AtomicBool::new(true);
 static AGENT: Mutex<String> = Mutex::new(String::new());
 /// Son indirme: (adres, başlık bilgisi, tür)
 static LOAD: Mutex<(String, String, String)> = Mutex::new((String::new(), String::new(), String::new()));
@@ -103,7 +105,13 @@ fn act(e: &Env, c: WebCmd) -> Option<()> {
             place(e)
         }
         WebCmd::Options(s) => {
+            let was = has('n');
             *lock(&OPTIONS) = s;
+            // Tema sonradan değişmez: görünümler yenisiyle kurulur, sayfalar adresinden açılır.
+            if was != has('n') {
+                remove_all(e);
+                return place(e);
+            }
             let all = lock(&PAGES).clone();
             for p in all {
                 options(e, p.view as Obj);
@@ -145,6 +153,14 @@ fn act(e: &Env, c: WebCmd) -> Option<()> {
     }
 }
 
+/// Koyu ya da açık temalı bağlam
+fn themed(e: &Env, a: Obj) -> Option<Obj> {
+    let r = e.obj("android/content/Context", a, "getResources", "()Landroid/content/res/Resources;", &[])?;
+    let name = if has('n') { "Theme.Material" } else { "Theme.Material.Light" };
+    let sig = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I";
+    let id = e.int("android/content/res/Resources", r, "getIdentifier", sig, &[l(e.str(name)), l(e.str("style")), l(e.str("android"))]).filter(|i| *i != 0)?;
+    e.new("android/view/ContextThemeWrapper", "(Landroid/content/Context;I)V", &[l(a), i(id)])
+}
 /// Görünümü gerektiğinde kurar.
 fn ensure(e: &Env) -> Option<Obj> {
     if let Some((_, v)) = page() {
@@ -154,7 +170,8 @@ fn ensure(e: &Env) -> Option<Obj> {
         if !real {
             return None;
         }
-        let v = e.own(a, "com.rumer.winkaroid.Web", "(Landroid/content/Context;)V", &[l(a)])?;
+        // Web motoru siteye "koyu tema" isteğini görünümün temasına bakarak bildirir.
+        let v = e.own(a, "com.rumer.winkaroid.Web", "(Landroid/content/Context;)V", &[l(themed(e, a).unwrap_or(a))])?;
         Some((v, e.obj("android/app/Activity", a, "getWindowManager", "()Landroid/view/WindowManager;", &[])?))
     })?;
     let news = e.own(context(), "com.rumer.winkaroid.WebNews", "()V", &[])?;
@@ -236,6 +253,10 @@ fn script(e: &Env, js: &str) -> Option<()> {
 fn options(e: &Env, v: Obj) -> Option<()> {
     let s = e.obj(WEB, v, "getSettings", "()Landroid/webkit/WebSettings;", &[])?;
     e.call(SET, s, "setJavaScriptEnabled", "(Z)V", &[z(has('j'))]);
+    // Kendi koyu teması olan site onu kullanır, olmayanı web motoru koyulaştırır.
+    let ok = e.call(SET, s, "setAlgorithmicDarkeningAllowed", "(Z)V", &[z(has('n'))]).is_some();
+    DARK_OK.store(ok, Ordering::Relaxed);
+    e.call(VIEW, v, "setBackgroundColor", "(I)V", &[i(if has('n') { 0xff12_1212u32 as i32 } else { -1 })]);
     e.call(SET, s, "setBlockNetworkImage", "(Z)V", &[z(has('i'))]);
     let zoom = ('1'..='5').zip([80, 100, 120, 140, 170]).find(|x| has(x.0)).map_or(100, |x| x.1);
     e.call(SET, s, "setTextZoom", "(I)V", &[i(zoom)]);
@@ -408,7 +429,7 @@ pub fn picked(e: &Env, result: i32, data: Obj) {
     let v = e.call_static("android/webkit/WebChromeClient$FileChooserParams", "parseResult", sig, &[i(result), l(data)]);
     chosen(e, v.unwrap_or(std::ptr::null_mut()));
 }
-fn share(e: &Env, u: &str) -> Option<()> {
+pub fn share(e: &Env, u: &str) -> Option<()> {
     const INTENT: &str = "android/content/Intent";
     let x = e.new(INTENT, "(Ljava/lang/String;)V", &[l(e.str("android.intent.action.SEND"))])?;
     e.obj(INTENT, x, "setType", "(Ljava/lang/String;)Landroid/content/Intent;", &[l(e.str("text/plain"))]);
@@ -615,12 +636,37 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldInterceptRe
     r.unwrap_or(none)
 }
 
+/// "intent:" adresinin içindeki web karşılığı
+fn fallback(u: &str) -> Option<String> {
+    let s = u.strip_prefix("intent:")?.split("S.browser_fallback_url=").nth(1)?.split(';').next()?;
+    let b = s.as_bytes();
+    let (mut v, mut k) = (vec![], 0);
+    while k < b.len() {
+        match (b[k], b.get(k + 1..k + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            (b'%', Some(x)) => {
+                v.push(x);
+                k += 3;
+            }
+            (x, _) => {
+                v.push(x);
+                k += 1;
+            }
+        }
+    }
+    String::from_utf8(v).ok().filter(|s| s.starts_with("https://"))
+}
 #[no_mangle]
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldOverrideUrlLoading(env: *mut JNIEnv, _: Obj, v: Obj, ask: Obj) -> u8 {
     let e = Env(env);
     let u = address(&e, ask);
     let low = u.to_ascii_lowercase();
     let id = who(&e, v).unwrap_or(0);
+    // Kullanıcı dokunmadan başka uygulama açtırılmaz (YouTube'un kendi uygulamasını çağırması gibi).
+    let touched = e.bool(ASKED, ask, "hasGesture", "()Z", &[]);
+    if let Some(back) = fallback(&u) {
+        e.scope(|| load(&e, v, &back, id));
+        return 1;
+    }
     if ["https:", "about:", "data:", "blob:", "javascript:"].iter().any(|s| low.starts_with(s)) {
         return 0;
     }
@@ -641,7 +687,7 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldOverrideUrl
         } else {
             e.scope(|| load(&e, v, &up, id));
         }
-    } else {
+    } else if touched {
         tell(id, 6, 0, &u);
     }
     1
@@ -672,12 +718,18 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageFinished(en
 #[no_mangle]
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageCommitVisible(env: *mut JNIEnv, _: Obj, v: Obj, _: Obj) {
     let e = Env(env);
-    tell(who(&e, v).unwrap_or(0), 13, 0, "");
+    tell(who(&e, v).unwrap_or(0), 13, (has('n') && !DARK_OK.load(Ordering::Relaxed)) as u32, "");
 }
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_doUpdateVisitedHistory(env: *mut JNIEnv, _: Obj, v: Obj, _: Obj, _: u8) {
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_doUpdateVisitedHistory(env: *mut JNIEnv, _: Obj, v: Obj, at: Obj, _: u8) {
     let e = Env(env);
-    nav(&e, who(&e, v).unwrap_or(0), v);
+    let Some(id) = who(&e, v) else { return };
+    // Sayfa yenilenmeden değişen adres de izlenir.
+    if let Some(u) = e.string_max(at, 8000).filter(|u| u.starts_with("https://")) {
+        set_url(id, &u);
+        tell(id, 15, 0, &u);
+    }
+    nav(&e, id, v);
 }
 #[no_mangle]
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onReceivedError(env: *mut JNIEnv, _: Obj, v: Obj, ask: Obj, err: Obj) {
@@ -770,4 +822,14 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onReceivedIcon(
         tell(who(&e, v)?, 11, 0, &karo_core::mini::b64(&rgba));
         Some(())
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn intent_links() {
+        let f = super::fallback;
+        assert_eq!(f("intent://x#Intent;scheme=vnd.youtube;S.browser_fallback_url=https%3A%2F%2Fm.youtube.com%2Fwatch%3Fv%3D1;end").as_deref(), Some("https://m.youtube.com/watch?v=1"));
+        assert_eq!((f("intent://x#Intent;end"), f("https://a.b"), f("intent:#S.browser_fallback_url=javascript%3Aalert")), (None, None, None));
+    }
 }

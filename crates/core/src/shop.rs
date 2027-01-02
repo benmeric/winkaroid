@@ -403,10 +403,19 @@ fn goods(u: &mut Ui, cv: &mut Canvas) {
         long(u, cv, c.news());
     }
     u.head(cv, l("Neye erişir?", "What can it reach?"));
+    let hosts;
     long(u, cv, if c.web {
         l("Açtığın web sayfaları. Dosyalarına, kişilerine, bildirimlerine ve konumuna erişemez.", "The web pages you open. Not your files, contacts, notifications or location.")
     } else if c.photos {
         l("İzin verirsen fotoğraf ve videolarına. İnternete çıkamaz; bir fotoğraf ancak sen paylaşırsan telefondan ayrılır.", "Your photos and videos, if you allow it. It has no internet; a photo leaves the phone only when you share it.")
+    } else if !c.hosts.is_empty() {
+        // Gittiği yerler açıkça yazılır.
+        hosts = format!("{} {}. {}", l("Yalnız şu sunuculara bağlanır:", "It connects only to:"), c.hosts.join(", "), match (c.audio, c.city) {
+            (true, _) => l("Seçtiğin radyonun yayınını da çalar. Dosyalarını, kişilerini ve konumunu göremez.", "It also plays the station you pick. It cannot see your files, contacts or location."),
+            (_, true) => l("WinKaroid'de seçtiğin şehri bilir; telefonun konumuna bakmaz. Dosyalarını ve kişilerini göremez.", "It knows the city you picked in WinKaroid, not your phone's location. It cannot see your files or contacts."),
+            _ => l("Dosyalarını, kişilerini ve konumunu göremez.", "It cannot see your files, contacts or location."),
+        });
+        &hosts
     } else if c.rates {
         l("Yalnız döviz kurlarına; onu da WinKaroid alıp verir. İnternete, dosyalarına, kişilerine ve bildirimlerine erişemez.", "Only exchange rates, which WinKaroid fetches for it. No internet, files, contacts or notifications.")
     } else {

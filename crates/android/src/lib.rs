@@ -8,6 +8,7 @@ mod ffi;
 mod host;
 mod jni;
 mod media;
+mod radio;
 mod render;
 mod store;
 mod sys;

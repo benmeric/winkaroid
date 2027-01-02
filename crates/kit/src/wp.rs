@@ -6,6 +6,25 @@ pub fn chrome(ui: &Ui) -> Color {
     if ui.dark { rgb(0x1f1f1f) } else { rgb(0xdedede) }
 }
 
+/// Yana kaydırma: sonraki başlık için 1, önceki için -1
+#[derive(Default)]
+pub struct Swipe(Option<(f32, f32)>);
+impl Swipe {
+    pub fn touch(&mut self, k: Touch, x: f32, y: f32) -> i32 {
+        match k {
+            Touch::Down => self.0 = Some((x, y)),
+            Touch::Move => {}
+            Touch::Up => {
+                if let Some((a, _)) = self.0.take().filter(|s| (x - s.0).abs() > 70.0 && (x - s.0).abs() > 2.0 * (y - s.1).abs()) {
+                    return if x < a { 1 } else { -1 };
+                }
+            }
+            Touch::Cancel => self.0 = None,
+        }
+        0
+    }
+}
+
 /// Parmakla kayan, bırakınca süzülen alan
 #[derive(Default)]
 pub struct Scroll {

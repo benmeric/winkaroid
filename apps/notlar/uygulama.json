@@ -1,0 +1,23 @@
+{
+"id": "notlar",
+"ver": "1.0.0",
+"api": 4,
+"by": "WinKaroid",
+"kind": "app",
+"web": false,
+"shots": 3,
+"color": "80397b",
+"icon": "p 20 10 66 10 80 24 80 90 20 90;P 66 10 66 24 80 24;L 31 38 69 38 5;L 31 52 69 52 5;L 31 66 55 66 5",
+"tr": {
+"name": "Notlar",
+"short": "Renkli notlar, yapılacaklar ve madde listeleri.",
+"long": "Her not bir karodur: yazı, yapılacak ve madde satırları ekle, bitenleri işaretle. Önemli notu üste sabitle, renk ver, ara.\n\nNotlar yalnız telefonunda durur; paylaş dersen seçtiğin uygulamaya gider. Son sildiğin not geri alınabilir.",
+"news": "İlk sürüm."
+},
+"en": {
+"name": "Notes",
+"short": "Colourful notes, to-dos and bullet lists.",
+"long": "Every note is a tile: add text, to-dos and bullets, and tick off what is done. Pin what matters, give it a colour, search.\n\nNotes stay on your phone; they go to another app only when you share them. The last deleted note can be restored.",
+"news": "First release."
+}
+}

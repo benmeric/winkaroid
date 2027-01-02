@@ -310,13 +310,14 @@ impl App {
     /// Cümle başı kendiliğinden büyük harf olsun mu
     pub(crate) fn caps(&self) -> bool {
         match self.input.as_ref().map(|i| &i.what) {
-            Some(w) => !matches!(w, Ask::Web | Ask::Find | Ask::Site | Ask::Source | Ask::Tube(_) | Ask::Link(_) | Ask::AiKey | Ask::AiModel | Ask::Mini(_, true, _)),
+            Some(w) => !matches!(w, Ask::Web | Ask::Find | Ask::Site | Ask::Source | Ask::Tube(_) | Ask::Link(_) | Ask::AiKey | Ask::AiModel | Ask::Mini(_, 1, _)),
             None => self.rename.is_some(),
         }
     }
     pub(crate) fn limit(&self) -> usize {
         match self.input.as_ref().map(|i| &i.what) {
             Some(Ask::Note(_)) => 600,
+            Some(Ask::Mini(_, 2, _)) => 3000,
             Some(Ask::Mini(..)) => 1000,
             Some(Ask::Link(_) | Ask::Source | Ask::AiKey | Ask::Ai(..)) => 300,
             Some(Ask::Web) => 200,
@@ -588,6 +589,7 @@ impl App {
     pub(crate) fn http(&mut self, tag: u8, body: Result<String, String>) {
         let now = self.clock.epoch_ms;
         match tag {
+            crate::mini::NET_MINI..=crate::mini::NET_MINI_END => self.mini_got(tag, body),
             crate::pages::shop::NET_SHOP | crate::pages::shop::NET_PACK => self.got_shop(tag, body),
             NET_WEATHER | NET_WEATHER2 => {
                 let Some((_, lat, lon)) = self.city.clone() else { return };

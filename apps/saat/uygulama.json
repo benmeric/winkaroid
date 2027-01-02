@@ -1,0 +1,23 @@
+{
+"id": "saat",
+"ver": "1.0.0",
+"api": 4,
+"by": "WinKaroid",
+"kind": "app",
+"web": false,
+"shots": 3,
+"color": "b8560f",
+"icon": "r 50 54 36 7;l 50 54 50 33 5.5;l 50 54 65 62 5.5;c 50 54 4;c 50 33 2.7;c 65 62 2.7;l 16 22 28 12 8;l 84 22 72 12 8",
+"tr": {
+"name": "Saat",
+"short": "Alarm, dünya saatleri, kronometre ve geri sayım.",
+"long": "Saati Lumia'daki sayı tekerleriyle seç. Alarmı ve geri sayımı telefonunun kendi saat uygulaması çalar, böylece WinKaroid kapalıyken de kaçmaz.\n\nDünya saatlerinde 52 şehir vardır; yaz saati internetsiz hesaplanır. Kronometre uygulama kapansa da sürer ve en iyi turu gösterir.",
+"news": "İlk sürüm."
+},
+"en": {
+"name": "Clock",
+"short": "Alarm, world clock, stopwatch and timer.",
+"long": "Pick the time with the number wheels from the Lumia. Alarms and timers ring in your phone's own clock app, so you will not miss them when WinKaroid is closed.\n\nThe world clock has 52 cities and works out summer time offline. The stopwatch keeps going when the app is closed and marks your best lap.",
+"news": "First release."
+}
+}
