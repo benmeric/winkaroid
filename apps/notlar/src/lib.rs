@@ -1,5 +1,6 @@
 //! Notlar: karo karo not listesi ve tam sayfa düzenleyici. Düzenleyici `page.html` içindedir; ağa bağlanamaz,
 //! her değişikliği buraya geri verir. Notlar yalnız telefonda durur.
+use karo_kit::json::Json;
 use karo_kit::wp::{self, Bar, Scroll, BAR};
 use karo_kit::*;
 
@@ -51,6 +52,8 @@ struct Notes {
     open: Option<u32>,
     /// Düzenleyici kapanıyor: son kaydı bekleniyor
     closing: f64,
+    /// Sayfadan son alış
+    pulled: f64,
     bar: Bar,
     scroll: Scroll,
     find: String,
@@ -247,7 +250,8 @@ impl Notes {
             quote(&n.title), quote(&n.html), n.color, n.paper, n.font, n.size, n.pin as u8, quote(&n.folder), fresh as u8, (lang("t", "e") == "e") as u8, hex(ACCENT.with(|a| a.get()) >> 8)
         );
         let c = PAPER.iter().map(|p| format!("['{}','{}']", hex(p.0), hex(p.1))).collect::<Vec<_>>().join(",");
-        web::edit(&fill(&fill(PAGE, "/*NOTE*/", &j), "/*COLORS*/", &format!("[{c}]")));
+        // Önce renkler: notun içinde geçen hiçbir söz işaret sanılmasın.
+        web::edit(&fill(&fill(PAGE, "/*COLORS*/", &format!("[{c}]")), "/*NOTE*/", &j));
     }
     /// Düzenleyiciyi kapatır; boş bırakılan not saklanmaz.
     fn leave(&mut self) {
@@ -283,7 +287,7 @@ impl App for Notes {
         let v: Vec<u32> = load("gorunum").unwrap_or_default().split(' ').filter_map(|x| x.parse().ok()).collect();
         let at = |i: usize, or: u32| v.get(i).copied().unwrap_or(or);
         let n = Notes {
-            all, open: None, closing: 0.0, bar: Bar::default(), scroll: Scroll::default(), find: String::new(), by_name: at(0, 0) > 0, rows: at(1, 0) > 0, bin: false, folder: String::new(),
+            all, open: None, closing: 0.0, pulled: 0.0, bar: Bar::default(), scroll: Scroll::default(), find: String::new(), by_name: at(0, 0) > 0, rows: at(1, 0) > 0, bin: false, folder: String::new(),
             last: (at(2, 3) as usize % PAPER.len(), at(3, 0) % 4, at(4, 0) % 4, at(5, 19).clamp(12, 40)),
         };
         if first {
@@ -299,7 +303,7 @@ impl App for Notes {
         if self.open.is_some() {
             if self.closing > 0.0 {
                 // Sayfa yanıt vermezse de kapanır.
-                if now() - self.closing > 0.7 {
+                if now() - self.closing > 1.5 {
                     self.leave();
                 }
                 wake(0.1);
@@ -310,6 +314,13 @@ impl App for Notes {
                 // Durum çubuğunun yazıları açık kağıtta kaybolmasın.
                 ui.fill(Rect::new(0.0, 0.0, ui.w, ui.top), ui.bg);
                 web::place(Rect::new(0.0, ui.top, ui.w, ui.h - ui.top - ui.bottom));
+                // Sayfa haber veremese bile yazılanlar saniyede bir alınıp saklanır.
+                let t = now();
+                if t - self.pulled > 0.95 {
+                    self.pulled = t;
+                    web::pull("now()");
+                }
+                wake(1.0);
                 return;
             }
         }
@@ -481,9 +492,43 @@ impl App for Notes {
                     self.edit(id, false);
                 }
             }
-            Live::Page(k, v) => {
+            // "Gel al" işareti: sırada bekleyen haberler istenir.
+            Live::Page(k, _) if !k.is_empty() => web::pull("pull()"),
+            Live::Page(_, v) => {
+                let Some(Json::List(list)) = Json::parse(&v) else { return };
+                for x in &list {
+                    self.said(x.at(0).text(), x.at(1).text().to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    fn back(&mut self) -> bool {
+        if self.open.is_some() {
+            if self.closing == 0.0 {
+                self.closing = now();
+                web::pull("bye()");
+            } else {
+                self.leave();
+            }
+            return true;
+        }
+        if self.bar.close() || std::mem::take(&mut self.bin) {
+            return true;
+        }
+        if !self.find.is_empty() || !self.folder.is_empty() {
+            self.find.clear();
+            self.folder.clear();
+            return true;
+        }
+        false
+    }
+}
+impl Notes {
+    /// Düzenleyiciden gelen tek haber
+    fn said(&mut self, k: &str, v: String) {
                 let Some(id) = self.open else { return };
-                match k.as_str() {
+                match k {
                     "save" => {
                         let mut p = v.splitn(4, '\n');
                         let (t, d, x, h) = (p.next().unwrap_or(""), p.next().unwrap_or(""), p.next().unwrap_or(""), p.next().unwrap_or(""));
@@ -538,29 +583,6 @@ impl App for Notes {
                     "bye" => self.leave(),
                     _ => {}
                 }
-            }
-            _ => {}
-        }
-    }
-    fn back(&mut self) -> bool {
-        if self.open.is_some() {
-            if self.closing == 0.0 {
-                self.closing = now();
-                web::script("flush()");
-            } else {
-                self.leave();
-            }
-            return true;
-        }
-        if self.bar.close() || std::mem::take(&mut self.bin) {
-            return true;
-        }
-        if !self.find.is_empty() || !self.folder.is_empty() {
-            self.find.clear();
-            self.folder.clear();
-            return true;
-        }
-        false
     }
 }
 thread_local! {

@@ -74,10 +74,12 @@ pub unsafe extern "C" fn ANativeActivity_onCreate(a: *mut Activity, _: P, _: usi
         let _ = std::fs::create_dir_all(d);
     }
     ANativeActivity_setWindowFormat(a, 1);
-    store::swap_global(&ACTIVITY, &e, Some(act.clazz));
-    store::swap_global(&store::EDIT, &e, None);
-    crate::host::forget(&e);
-    crate::web::forget(&e);
+    let guard = e.scope(|| crate::guard::mine(&e, act.clazz));
+    if guard {
+        lock(&GUARDS).push(a as usize);
+    } else {
+        main_opened(&e, act.clazz);
+    }
 
     if PIPE.load(Ordering::SeqCst) < 0 {
         let mut p = [0; 2];
@@ -91,7 +93,18 @@ pub unsafe extern "C" fn ANativeActivity_onCreate(a: *mut Activity, _: P, _: usi
     let ctx = e.obj("android/content/Context", act.clazz, "getApplicationContext", "()Landroid/content/Context;", &[]);
     boot(&e, ctx.unwrap_or(act.clazz));
     e.scope(|| sys::window(&e, act.clazz));
-    e.scope(|| crate::alarm::opened(&e, act.clazz));
+    e.scope(|| {
+        if guard {
+            crate::guard::bars(&e, act.clazz);
+            crate::guard::created(&e, act.clazz);
+        } else {
+            crate::alarm::opened(&e, act.clazz);
+            let x = e.obj("android/app/Activity", act.clazz, "getIntent", "()Landroid/content/Intent;", &[]);
+            if x.and_then(|x| e.text("android/content/Intent", x, "getAction", "()Ljava/lang/String;", &[])).as_deref() == Some(crate::guard::UPDATE) {
+                store::render(Msg::Ui(Event::OpenUpdate));
+            }
+        }
+    });
 
     let cb = &mut *act.callbacks;
     cb.onResume = Some(on_resume);
@@ -112,20 +125,33 @@ pub unsafe extern "C" fn ANativeActivity_onCreate(a: *mut Activity, _: P, _: usi
 /// açılmışsa Android iki etkinlik tutabilir; çizim her zaman öndekine yapılır.
 static WINDOWS: Mutex<Vec<(usize, usize)>> = Mutex::new(vec![]);
 
-unsafe fn is_front(a: *mut Activity) -> bool {
+/// Kilit ekranı pencereleri
+static GUARDS: Mutex<Vec<usize>> = Mutex::new(vec![]);
+/// Çizimin yapıldığı, öndeki pencerenin etkinliği
+static FRONT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn is_guard(a: *mut Activity) -> bool {
+    lock(&GUARDS).contains(&(a as usize))
+}
+fn main_opened(e: &Env, a: Obj) {
+    store::swap_global(&ACTIVITY, e, Some(a));
+    store::swap_global(&store::EDIT, e, None);
+    crate::host::forget(e);
+    crate::web::forget(e);
+}
+unsafe fn is_main(a: *mut Activity) -> bool {
     let g = lock(&ACTIVITY);
     *g != 0 && Env((*a).env).same(*g as Obj, (*a).clazz)
 }
 /// Bu etkinlik öne geldi: iş ve çizim ona geçer.
 unsafe fn front(a: *mut Activity) {
-    if is_front(a) {
+    // Kilit penceresi ana ekranın yerine geçmez: kutular ve açık sayfalar ana ekranda durur.
+    if !is_guard(a) && !is_main(a) {
+        main_opened(&Env((*a).env), (*a).clazz);
+    }
+    if FRONT.swap(a as usize, Ordering::SeqCst) == a as usize {
         return;
     }
-    let e = Env((*a).env);
-    store::swap_global(&ACTIVITY, &e, Some((*a).clazz));
-    store::swap_global(&store::EDIT, &e, None);
-    crate::host::forget(&e);
-    crate::web::forget(&e);
     let w = lock(&WINDOWS).iter().find(|x| x.0 == a as usize).map(|x| x.1);
     if let Some(w) = w {
         ANativeWindow_acquire(w as P);
@@ -137,28 +163,45 @@ unsafe extern "C" fn on_resume(a: *mut Activity) {
     front(a);
     store::render(Msg::Ui(Event::Resume));
     store::work(Task::Status);
-    crate::host::listen(true);
-    crate::web::awake(true);
+    if is_guard(a) {
+        store::work(Task::Tracks);
+    } else {
+        crate::guard::home(true);
+        crate::host::listen(true);
+        crate::web::awake(true);
+    }
     metrics(a);
 }
 unsafe extern "C" fn on_pause(a: *mut Activity) {
-    if is_front(a) {
+    if FRONT.load(Ordering::SeqCst) == a as usize {
         store::render(Msg::Ui(Event::Pause));
     }
 }
 unsafe extern "C" fn on_stop(a: *mut Activity) {
     // Arkada kalan eski pencerenin kapanması öndekini durdurmasın.
-    if !is_front(a) {
-        return;
+    let front = FRONT.load(Ordering::SeqCst) == a as usize;
+    if front {
+        store::render(Msg::Ui(Event::Stop));
     }
-    store::render(Msg::Ui(Event::Stop));
-    crate::host::listen(false);
-    crate::web::awake(false);
+    let e = Env((*a).env);
+    if is_guard(a) {
+        return e.scope(|| crate::guard::stopped(&e));
+    }
+    if is_main(a) {
+        e.scope(|| crate::guard::home_gone(&e));
+        crate::host::listen(false);
+        crate::web::awake(false);
+    }
 }
 unsafe extern "C" fn on_destroy(a: *mut Activity) {
     // Yeni etkinlik eskisi yok edilmeden açılmış olabilir; yalnız kendi başvurumuzu bırakırız.
     let e = Env((*a).env);
-    if is_front(a) {
+    let _ = FRONT.compare_exchange(a as usize, 0, Ordering::SeqCst, Ordering::SeqCst);
+    if is_guard(a) {
+        lock(&GUARDS).retain(|x| *x != a as usize);
+        return crate::guard::destroyed(&e, (*a).clazz);
+    }
+    if is_main(a) {
         crate::web::forget(&e);
     }
     let mut g = lock(&ACTIVITY);
@@ -168,12 +211,17 @@ unsafe extern "C" fn on_destroy(a: *mut Activity) {
     }
 }
 unsafe extern "C" fn on_focus(a: *mut Activity, has: c_int) {
+    let guard = is_guard(a);
+    if guard {
+        let e = Env((*a).env);
+        e.scope(|| crate::guard::focus(&e, has != 0));
+    }
     if has != 0 {
         front(a);
         store::render(Msg::Ui(Event::Focus));
         // Klavye, izin penceresi vb. sonrası çubuklar geri gelir; yeniden gizlenir.
         let e = Env((*a).env);
-        e.scope(|| sys::bars(&e, (*a).clazz));
+        e.scope(|| if guard { crate::guard::bars(&e, (*a).clazz) } else { sys::bars(&e, (*a).clazz) });
         metrics(a);
     }
 }
@@ -184,8 +232,12 @@ unsafe extern "C" fn on_window(a: *mut Activity, w: P) {
         g.retain(|x| x.0 != a as usize);
         g.push((a as usize, w as usize));
     }
-    ANativeWindow_acquire(w);
-    store::render(Msg::Window(w as usize));
+    // Kilit ekranı öndeyken arkadaki pencerenin yüzeyi yalnız saklanır.
+    let _ = FRONT.compare_exchange(0, a as usize, Ordering::SeqCst, Ordering::SeqCst);
+    if FRONT.load(Ordering::SeqCst) == a as usize {
+        ANativeWindow_acquire(w);
+        store::render(Msg::Window(w as usize));
+    }
 }
 unsafe extern "C" fn on_resized(a: *mut Activity, _: P) {
     metrics(a);
@@ -313,17 +365,23 @@ pub extern "system" fn Java_com_rumer_winkaroid_Main_onNewIntent(env: *mut jni_s
     if e.text("android/content/Intent", intent, "getAction", "()Ljava/lang/String;", &[]).as_deref() == Some(crate::alarm::SHOW) {
         return e.scope(|| crate::alarm::opened(&e, this));
     }
+    if e.text("android/content/Intent", intent, "getAction", "()Ljava/lang/String;", &[]).as_deref() == Some(crate::guard::UPDATE) {
+        return store::render(Msg::Ui(Event::OpenUpdate));
+    }
     store::render(Msg::Ui(Event::Home));
 }
+/// Kilit penceresi yeniden öne çağrıldı; durumunu yayın alıcısı zaten bildirdi.
+#[no_mangle]
+pub extern "system" fn Java_com_rumer_winkaroid_Lock_onNewIntent(_: *mut jni_sys::JNIEnv, _: Obj, _: Obj) {}
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_Receiver_onReceive(env: *mut jni_sys::JNIEnv, _: Obj, ctx: Obj, intent: Obj) {
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_Receiver_onReceive(env: *mut jni_sys::JNIEnv, me: Obj, ctx: Obj, intent: Obj) {
     let e = crate::alarm::wake_process(env, ctx);
     let action = e.text("android/content/Intent", intent, "getAction", "()Ljava/lang/String;", &[]).unwrap_or_default();
     if action == sys::installed_action() {
         return e.scope(|| sys::installed(&e, intent));
     }
-    if e.scope(|| crate::alarm::received(&e, &action) || crate::radio::received(&e, &action)) {
+    if e.scope(|| crate::guard::check(&e, me, &action) || crate::guard::received(&e, &action) || crate::alarm::received(&e, &action) || crate::radio::received(&e, &action)) {
         return;
     }
     if action == crate::perm::PLACE {
@@ -357,6 +415,9 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_Main_onActivityResult(
     if matches!(request, crate::host::BIND | crate::host::CONFIGURE) {
         e.scope(|| crate::host::result(&e, request, result == OK));
         return;
+    }
+    if result == OK && !data.is_null() && request == sys::PICK_LOCK {
+        return store::work(Task::LockPicked(e.scope(|| sys::picked(&e, data))));
     }
     if result == OK && !data.is_null() {
         let uris = e.scope(|| sys::picked(&e, data));

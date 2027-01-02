@@ -21,13 +21,13 @@ fn el(name: &'static str, attrs: Vec<(&'static str, Val)>, kids: Vec<El>) -> El 
 
 const NS: &str = "http://schemas.android.com/apk/res/android";
 /// Çerçevenin öznitelik kimlikleri (public.xml).
-const IDS: [(&str, u32); 27] = [
+const IDS: [(&str, u32); 28] = [
     ("theme", 0x01010000), ("label", 0x01010001), ("icon", 0x01010002), ("name", 0x01010003), ("permission", 0x01010006),
     ("hasCode", 0x0101000c), ("exported", 0x01010010), ("clearTaskOnLaunch", 0x01010015), ("stateNotNeeded", 0x01010016), ("excludeFromRecents", 0x01010017),
     ("launchMode", 0x0101001d), ("screenOrientation", 0x0101001e), ("configChanges", 0x0101001f), ("value", 0x01010024),
     ("minSdkVersion", 0x0101020c), ("versionCode", 0x0101021b), ("versionName", 0x0101021c), ("targetSdkVersion", 0x01010270),
     ("allowBackup", 0x01010280), ("glEsVersion", 0x01010281), ("required", 0x0101028e), ("drawable", 0x01010199), ("hardwareAccelerated", 0x010102d3),
-    ("resizeableActivity", 0x010104f6), ("compileSdkVersion", 0x01010572), ("usesCleartextTraffic", 0x010104ec), ("foregroundServiceType", 0x01010599),
+    ("resizeableActivity", 0x010104f6), ("compileSdkVersion", 0x01010572), ("usesCleartextTraffic", 0x010104ec), ("taskAffinity", 0x01010012), ("foregroundServiceType", 0x01010599),
 ];
 
 fn chunk(kind: u16, head: &[u8], body: &[u8]) -> Vec<u8> {
@@ -143,6 +143,15 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
             el("intent-filter", vec![], vec![action(main), cat("android.intent.category.LAUNCHER")]),
         ],
     );
+    // Kilit ekranı kendi görevinde durur: kapanınca altında hangi uygulama varsa o görünür.
+    let guard = el(
+        "activity",
+        vec![
+            ("name", S("com.rumer.winkaroid.Lock")), ("label", S("WinKaroid")), ("exported", Bool(false)), ("theme", Ref(0x0103_0009)), ("launchMode", Int(3)), ("taskAffinity", S("com.rumer.winkaroid.lock")),
+            ("excludeFromRecents", Bool(true)), ("stateNotNeeded", Bool(true)), ("screenOrientation", Int(1)), ("configChanges", Hex(0x4000_3fff)), ("resizeableActivity", Bool(false)),
+        ],
+        vec![el("meta-data", vec![("name", S("android.app.lib_name")), ("value", S("karo"))], vec![])],
+    );
     let listener = el(
         "service",
         vec![
@@ -177,7 +186,7 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
         {
             // Web motoru Google'a kullanım istatistiği göndermesin.
             let quiet = el("meta-data", vec![("name", S("android.webkit.WebView.MetricsOptOut")), ("value", Bool(true))], vec![]);
-            if sade { vec![quiet, activity, work, wake] } else { vec![quiet, activity, listener, work, wake] }
+            if sade { vec![quiet, activity, guard, work, wake] } else { vec![quiet, activity, guard, listener, work, wake] }
         },
     );
     encode(&el(

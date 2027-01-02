@@ -18,7 +18,7 @@ const ASK: &str = "Landroid/webkit/WebResourceRequest;";
 const SBN: &str = "Landroid/service/notification/StatusBarNotification;";
 const PUBLIC_NATIVE: u32 = 0x101;
 const PROTECTED_NATIVE: u32 = 0x104;
-const CLASSES: [Class; 7] = [
+const CLASSES: [Class; 9] = [
     Class {
         name: "Lcom/rumer/winkaroid/Listener;",
         sup: "Landroid/service/notification/NotificationListenerService;",
@@ -48,6 +48,10 @@ const CLASSES: [Class; 7] = [
         make: &[],
         methods: &[("onReceive", &["Landroid/content/Context;", "Landroid/content/Intent;"], "V", PUBLIC_NATIVE)],
     },
+    // Kilit ekranı: ana ekranla aynı çizimi kullanan ayrı pencere
+    Class { name: "Lcom/rumer/winkaroid/Lock;", sup: "Landroid/app/NativeActivity;", faces: &[], make: &[], methods: &[("onNewIntent", &["Landroid/content/Intent;"], "V", PROTECTED_NATIVE)] },
+    // Web sayfasına sorulan sorunun yanıtı
+    Class { name: "Lcom/rumer/winkaroid/Reply;", sup: "Ljava/lang/Object;", faces: &["Landroid/webkit/ValueCallback;"], make: &[], methods: &[("onReceiveValue", &["Ljava/lang/Object;"], "V", PUBLIC_NATIVE)] },
     // Alarm çalarken ve radyo açıkken süreci ayakta tutan hizmet
     Class {
         name: "Lcom/rumer/winkaroid/Work;",

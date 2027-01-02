@@ -197,6 +197,16 @@ settings! {
     bool auto_place = true, 0.0;
     // Mağaza uygulamaları kendiliğinden güncellensin
     bool auto_apps = true, 0.0;
+    // Kilit ekranı: açık, fotoğraf kaynağı (lock::sources), düzen (lock::looks), bildirim (0 açık, 1 içeriksiz, 2 yok)
+    bool lock_on = true, 0.0;
+    u8 lock_src = 0, 4.0;
+    u8 lock_look = 0, 3.0;
+    u8 lock_news = 0, 2.0;
+    bool lock_music = true, 0.0;
+    bool lock_cam = false, 0.0;
+    bool lock_torch = false, 0.0;
+    // Yeni sürüm çıkınca telefona bildirim
+    bool update_note = true, 0.0;
     // Uygulama menüsü: 0 = liste, 1 = sık liste, 2 = ızgara, 3 = kartlar
     u8 menu = 0, 3.0;
     // Sıra: 0 = A-Z, 1 = gruplar, 2 = çok kullanılan, 3 = yeni

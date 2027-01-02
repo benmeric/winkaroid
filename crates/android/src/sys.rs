@@ -41,6 +41,9 @@ pub enum Task {
     Shortcuts(String),
     NetTest,
     Locate,
+    Tracks,
+    LockImage(String),
+    LockPicked(Vec<String>),
     /// Yeni konum (derecenin on binde biri)
     Place(i64, i64),
     Media(karo_core::mini::MediaCmd),
@@ -51,6 +54,7 @@ pub const PICK_CONTACT: i32 = 1000;
 
 pub const PICK_ONE: i32 = 41;
 pub const PICK_MANY: i32 = 42;
+pub const PICK_LOCK: i32 = 43;
 
 fn ui(e: Event) {
     store::render(Msg::Ui(e));
@@ -133,6 +137,9 @@ pub fn insets(e: &Env, act: Obj) -> Option<(f32, f32)> {
 
 /// Android'in kendi dosya seçicisini açar: izin gerekmez, WinKaroid yalnız seçilen resimleri görür.
 pub fn pick(many: bool) {
+    pick_as(many, if many { PICK_MANY } else { PICK_ONE });
+}
+pub fn pick_as(many: bool, code: i32) {
     on_ui(move |e| {
         let go = || {
             let x = e.new(INTENT, "(Ljava/lang/String;)V", &[l(e.str("android.intent.action.OPEN_DOCUMENT"))])?;
@@ -143,7 +150,6 @@ pub fn pick(many: bool) {
                 let sig = "(Ljava/lang/String;Z)Landroid/content/Intent;";
                 e.obj(INTENT, x, "putExtra", sig, &[l(e.str("android.intent.extra.ALLOW_MULTIPLE")), z(true)]);
             }
-            let code = if many { PICK_MANY } else { PICK_ONE };
             store::with_activity(|a, real| {
                 if real {
                     e.call("android/app/Activity", a, "startActivityForResult", "(Landroid/content/Intent;I)V", &[l(x), i(code)]);
@@ -266,6 +272,8 @@ pub enum Net {
     Measure(u32),
     /// Yeni sürüm: indir, doğrula, kur
     Update { full: Option<File>, sade: Option<File> },
+    /// Kilit ekranının günlük fotoğrafı
+    Lock(String),
 }
 
 pub fn fetch(n: Net) {
@@ -292,6 +300,14 @@ pub fn net(rx: std::sync::Arc<Mutex<Receiver<Net>>>) {
                 let r = Req { url: url.clone(), ..Req::default() };
                 let image = e.scope(|| get(&e, &r, 6_000_000)).ok().and_then(|b| e.scope(|| shrink(&e, &b, 720)));
                 ui(Event::NewsImage { slot, url, image });
+            }
+            Ok(Net::Lock(url)) => {
+                let r = Req { url, ..Req::default() };
+                let x = e.scope(|| get(&e, &r, 24_000_000)).ok().and_then(|b| e.scope(|| shrink(&e, &b, 4096))).map(tall);
+                if let Some(x) = &x {
+                    image_write("kilit-gun", x);
+                }
+                ui(Event::LockWall("kilit-gun".into(), x));
             }
             Ok(Net::Measure(n)) => ui(Event::Probe(measure(&e, n))),
             Ok(Net::Update { full, sade }) => {
@@ -490,6 +506,10 @@ fn get(e: &Env, r: &Req, max: usize) -> Result<Vec<u8>, String> {
     Err(x)
 }
 
+pub fn text(e: &Env, r: &Req) -> Result<String, String> {
+    get(e, r, 2_000_000).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
 /// Bağlantıyı adım adım sınar; her satırın sorunu ayarlarda görünür.
 fn net_test(e: &Env) {
     let mut v: Vec<(String, Option<String>)> = vec![];
@@ -579,7 +599,7 @@ fn fetch_on(e: &Env, r: &Req, max: usize, via: Option<Obj>) -> Result<Vec<u8>, S
     e.call(U, c, "setConnectTimeout", "(I)V", &[i(12_000)]);
     e.call(U, c, "setReadTimeout", "(I)V", &[i(if r.post.is_some() { 60_000 } else { 20_000 })]);
     let head = |k: &str, v: &str| e.call(U, c, "setRequestProperty", "(Ljava/lang/String;Ljava/lang/String;)V", &[l(e.str(k)), l(e.str(v))]);
-    head("User-Agent", "WinKaroid/4.4 com.rumer.winkaroid");
+    head("User-Agent", concat!("WinKaroid/", env!("CARGO_PKG_VERSION"), " (https://github.com/benmeric/winkaroid)"));
     for (k, v) in &r.head {
         head(k, v);
     }
@@ -643,6 +663,38 @@ fn shrink(e: &Env, b: &[u8], side: i32) -> Option<Image> {
     let p = pixels(e, m);
     e.call("android/graphics/Bitmap", m, "recycle", "()V", &[]);
     p.map(|(w, h, rgba)| Image { w, h, rgba })
+}
+
+/// Resmin ortasından dik ekrana yetecek parçayı keser, 2048 pikselden uzunsa küçültür.
+fn tall(x: Image) -> Image {
+    let (w, h) = (x.w as usize, x.h as usize);
+    // Telefonlar en çok 9:22; biraz pay bırakılır.
+    let cw = ((h as f32 * 0.56) as usize).clamp(1, w);
+    let nh = h.min(2048);
+    let nw = (cw * nh / h).clamp(1, 2048);
+    let left = (w - cw) / 2;
+    if (nw, nh) == (w, h) {
+        return x;
+    }
+    let mut out = Vec::with_capacity(nw * nh * 4);
+    for y in 0..nh {
+        let (y0, y1) = (y * h / nh, ((y + 1) * h / nh).max(y * h / nh + 1));
+        for q in 0..nw {
+            let (x0, x1) = (left + q * cw / nw, left + ((q + 1) * cw / nw).max(q * cw / nw + 1));
+            let mut s = [0u32; 4];
+            for r in y0..y1 {
+                for c in x0..x1 {
+                    let k = (r * w + c) * 4;
+                    for (a, b) in s.iter_mut().zip(&x.rgba[k..k + 4]) {
+                        *a += *b as u32;
+                    }
+                }
+            }
+            let n = ((y1 - y0) * (x1 - x0)) as u32;
+            out.extend(s.map(|v| (v / n) as u8));
+        }
+    }
+    Image { w: nw as u32, h: nh as u32, rgba: out }
 }
 
 /// Panodaki yazıyı (kullanıcı "yapıştır"a dokununca) okur.
@@ -993,7 +1045,7 @@ pub fn run(rx: Receiver<Task>) {
         if first != Task::Start {
             std::thread::sleep(Duration::from_millis(match first {
                 Task::Shortcuts(_) => 0,
-                Task::Status => 30,
+                Task::Status | Task::LockImage(_) | Task::Tracks => 30,
                 _ => 220,
             }));
         }
@@ -1013,6 +1065,7 @@ pub fn run(rx: Receiver<Task>) {
                     device(&e);
                     receiver(&e);
                     crate::alarm::arm(&e);
+                    crate::guard::watch(&e);
                     st.refresh(&e);
                     defaults(&e);
                     st.status(&e);
@@ -1044,6 +1097,23 @@ pub fn run(rx: Receiver<Task>) {
                 }
                 Task::Picked(many, uris) => st.picked(&e, many, &uris),
                 Task::Notifs => notifs(&e),
+                Task::Tracks => crate::guard::track(&e),
+                Task::LockImage(n) => {
+                    let x = image_read(&n);
+                    ui(Event::LockWall(n, x));
+                }
+                Task::LockPicked(v) => {
+                    // Tek tek işlenir ki büyük fotoğraflar belleği doldurmasın.
+                    let n = v.iter().take(8).filter_map(|u| e.scope(|| photo(&e, u, 4096)).map(tall)).enumerate().map(|(k, x)| image_write(&format!("kilit{k}"), &x)).count();
+                    if let Some(d) = store::DIR.get() {
+                        for k in n..8 {
+                            if n > 0 {
+                                let _ = std::fs::remove_file(d.join(format!("kilit{k}")));
+                            }
+                        }
+                    }
+                    ui(Event::LockPicked(n as u32));
+                }
                 Task::Locate => {
                     crate::perm::locate(&e);
                 }
@@ -1458,7 +1528,8 @@ fn receiver(e: &Env) -> Option<()> {
     let r = e.obj("java/lang/Class", c, "newInstance", "()Ljava/lang/Object;", &[])?;
     let groups: [(&[&str], bool); 2] = [
         (&["android.intent.action.PACKAGE_ADDED", "android.intent.action.PACKAGE_REMOVED", "android.intent.action.PACKAGE_CHANGED"], true),
-        (&["android.intent.action.LOCALE_CHANGED", "android.intent.action.ACTION_POWER_CONNECTED", "android.intent.action.ACTION_POWER_DISCONNECTED", "android.media.AUDIO_BECOMING_NOISY"], false),
+        (&["android.intent.action.LOCALE_CHANGED", "android.intent.action.ACTION_POWER_CONNECTED", "android.intent.action.ACTION_POWER_DISCONNECTED", "android.media.AUDIO_BECOMING_NOISY",
+            "android.intent.action.SCREEN_OFF", "android.intent.action.SCREEN_ON", "android.intent.action.USER_PRESENT"], false),
     ];
     for (acts, scheme) in groups {
         let f = e.new(F, "()V", &[])?;

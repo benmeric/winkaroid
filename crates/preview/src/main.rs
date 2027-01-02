@@ -59,6 +59,7 @@ struct Sim {
     out: String,
     worst: f64,
     log: Vec<Action>,
+    hold: Option<(u8, u8)>,
 }
 impl Sim {
     fn write(&mut self, s: &str) {
@@ -96,7 +97,8 @@ impl Sim {
         let ms = 1_798_612_860_000 + (self.t * 1000.0) as i64;
         let local = ms / 1000 + 10_800;
         let (h, m, sec) = (local / 3600 % 24, local / 60 % 60, local % 60);
-        Clock { hour: h as u8, min: m as u8, sec: sec as u8, wday: 3, day: 30, month: 11, epoch_ms: ms, offset: 10_800 }
+        let (h, m) = self.hold.unwrap_or((h as u8, m as u8));
+        Clock { hour: h, min: m, sec: sec as u8, wday: 3, day: 30, month: 11, epoch_ms: ms, offset: 10_800 }
     }
     fn run(&mut self, secs: f64) {
         let end = self.t + secs;
@@ -803,7 +805,7 @@ fn main() {
     std::fs::create_dir_all(&out).unwrap();
     let (_lib, gl, target) = unsafe { gl() };
     let r = unsafe { Renderer::new(gl) }.unwrap();
-    let mut s = Sim { app: App::new(&|_| None), cv: Canvas::new(), r, target, t: 1.0, out, worst: 0.0, log: vec![] };
+    let mut s = Sim { app: App::new(&|_| None), cv: Canvas::new(), r, target, t: 1.0, out, worst: 0.0, log: vec![], hold: None };
     s.app.event(Event::Resize { w: W as f32, h: H as f32, density: 2.75, top: 80.0, bottom: 0.0 });
     let sys = [
         ("com.android.contacts/com.android.contacts.activities.TwelveKeyDialer", "Telefon"), ("com.android.contacts/.PeopleActivity", "Kişiler"),
@@ -851,6 +853,9 @@ fn main() {
     }
     if std::env::args().nth(2).as_deref() == Some("dongu") {
         return life(&mut s);
+    }
+    if std::env::args().nth(2).as_deref() == Some("kilit") {
+        return lock_test(&mut s);
     }
     if std::env::args().nth(2).as_deref() == Some("uygulamalar") {
         s.app.open(Page::Store);
@@ -1731,9 +1736,168 @@ fn forecast(k: i32) -> String {
     )
 }
 const AIR: &str = r#"{"current":{"european_aqi":34,"pm2_5":9.2,"pm10":17.4,"ozone":61,"alder_pollen":0.0,"birch_pollen":null,"grass_pollen":4.2,"olive_pollen":11.0,"ragweed_pollen":0.0}}"#;
+/// Kilit ekranı: düzenler, kaydırma, bildirim, müzik, ayar sayfası
+fn lock_test(s: &mut Sim) {
+    use karo_core::lock::{Track, DAILY, MINE, PLAIN, SCENE};
+    let note = |n: u32, title: &str, text: &str, when: i64| Notif { count: n, title: title.into(), text: text.into(), when, media: false };
+    let base = s.app.clock.epoch_ms;
+    s.app.city = Some(("Ankara".into(), 39.93, 32.86));
+    s.run(0.3);
+    s.app.event(Event::Phone(app::Phone { battery: 82, charging: false, wifi: Some(4), cell: Some(3), saver: false }));
+    // Tanıtım sayfası bir kez açılır.
+    s.app.event(Event::Perms(app::perm::EXACT));
+    s.run(0.9);
+    assert!(s.app.guard.seen && s.app.stack.last() == Some(&Page::Lock));
+    s.shot("k01-ayar");
+    s.swipe((500.0, 1700.0), (500.0, 500.0), 0.3, true);
+    s.run(1.5);
+    s.shot("k02-ayar");
+    s.swipe((500.0, 1700.0), (500.0, 400.0), 0.25, true);
+    s.run(1.5);
+    s.shot("k03-ayar");
+    s.app.event(Event::Home);
+    s.run(0.6);
+    s.app.event(Event::Perms(app::perm::ALL));
+    assert!(s.app.stack.is_empty());
+    // Saate göre manzara
+    s.app.cfg.lock_src = SCENE;
+    for (n, h, m) in [("gece", 2, 14), ("dogum", 6, 38), ("gunduz", 12, 30), ("batim", 19, 8)] {
+        s.app.event(Event::Lock(true, false));
+        s.app.clock.hour = h;
+        s.hold = Some((h, m));
+        s.run(1.2);
+        s.shot(&format!("k1-{n}"));
+        s.app.event(Event::Unlocked);
+        assert!(!s.app.locked());
+    }
+    for (n, code) in [("yagmur", 63), ("kar", 73), ("bulut", 3)] {
+        s.app.weather = Some(karo_core::weather::Weather { code, sunrise: 400, sunset: 1150, ..Default::default() });
+        s.hold = Some((15, 20));
+        s.app.event(Event::Lock(true, false));
+        s.run(1.2);
+        s.shot(&format!("k1-{n}"));
+        s.app.event(Event::Unlocked);
+    }
+    s.app.weather = None;
+    s.hold = None;
+    // Bildirimler kilitliyken gelince üstte, sayıları altta
+    let mut n: HashMap<String, Notif> = HashMap::from([
+        ("ornek.app0".to_string(), note(3, "Ayşe", "Akşam geliyor musun?", base - 60_000)), ("com.android.mms".into(), note(1, "Kargo", "Paketin yola çıktı", base - 90_000)),
+    ]);
+    s.app.event(Event::Notifs(n.clone()));
+    s.app.cfg.lock_src = DAILY;
+    let photo = |k: u32| Some(scenic(1024, 2048, k));
+    s.app.guard.credit = karo_core::lock::Credit { day: 1, title: "Göl kıyısı".into(), by: "Örnek Fotoğrafçı, CC BY-SA 4.0".into(), link: String::new() };
+    for look in 0..4u8 {
+        s.app.cfg.lock_look = look;
+        s.log.clear();
+        s.app.event(Event::Lock(true, true));
+        s.app.event(Event::LockWall("kilit-gun".into(), photo(7)));
+        s.run(1.2);
+        s.shot(&format!("k2-duzen{look}"));
+        if look == 0 {
+            n.insert("ornek.app5".into(), note(2, "Meriç", "Toplantı notları ekte, bakar mısın?", s.app.clock.epoch_ms + 1000));
+            s.app.event(Event::Notifs(n.clone()));
+            s.app.event(Event::Track(Some(Track { title: "Gece Yürüyüşü".into(), artist: "Örnek Grup".into(), playing: true })));
+            s.run(0.5);
+            s.shot("k3-muzik");
+            s.log.clear();
+            s.tap(s.app.w * 0.5, s.app.top + (24.0 + 118.0) * s.app.w / 480.0);
+            assert!(s.log.contains(&Action::MediaKey(85)), "{:?}", s.log);
+            s.app.cfg.lock_news = 1;
+            s.run(0.2);
+            s.shot("k3-gizli");
+            s.app.cfg.lock_news = 0;
+        }
+        // Yarım bırakınca geri düşer
+        s.swipe((500.0, 1900.0), (500.0, 1500.0), 0.5, false);
+        s.run(0.05);
+        s.shot(&format!("k4-kalkiyor{look}"));
+        s.ev(Touch::Up, 500.0, 1500.0);
+        s.run(1.5);
+        assert!(s.app.locked() && !s.log.contains(&Action::Unlock));
+        // Geri tuşu ve ana ekran tuşu kilidi açmaz
+        s.app.event(Event::Back);
+        s.app.event(Event::Home);
+        assert!(s.app.locked());
+        s.swipe((500.0, 2000.0), (500.0, 700.0), 0.16, true);
+        s.run(0.8);
+        assert!(s.log.contains(&Action::Unlock), "{:?}", s.log);
+        // PIN'den vazgeçildi
+        s.app.event(Event::LockBack);
+        s.run(1.5);
+        s.log.clear();
+        s.swipe((500.0, 2000.0), (500.0, 700.0), 0.16, true);
+        s.run(0.8);
+        assert!(s.log.contains(&Action::Unlock));
+        s.app.event(Event::Unlocked);
+        s.run(0.8);
+        assert!(!s.app.locked());
+    }
+    // Bildirime dokununca kilit açılır, uygulaması başlar.
+    s.app.event(Event::Track(None));
+    s.app.cfg.lock_look = 0;
+    s.app.event(Event::Lock(false, true));
+    s.run(0.5);
+    n.insert("ornek.app0".into(), note(4, "Ali", "Neredesin?", s.app.clock.epoch_ms + 2000));
+    s.app.event(Event::Notifs(n));
+    s.run(0.4);
+    s.log.clear();
+    s.tap(500.0, s.app.top + 64.0 * s.app.w / 480.0);
+    s.run(0.15);
+    s.shot("k5-anaekran");
+    s.run(0.8);
+    s.app.event(Event::Unlocked);
+    s.run(0.2);
+    assert!(s.log.iter().any(|a| matches!(a, Action::Launch(x) if x.starts_with("ornek.app0"))), "{:?}", s.log);
+    // Ayarlardan deneme Android'in kilidine dokunmaz.
+    s.log.clear();
+    s.setting(Set::LockTry);
+    s.run(1.5);
+    assert!(s.app.locked());
+    s.swipe((500.0, 2000.0), (500.0, 700.0), 0.16, true);
+    s.run(0.8);
+    assert!(!s.app.locked() && !s.log.contains(&Action::Unlock));
+    // Fotoğraflarım: sırayla
+    s.app.event(Event::LockPicked(2));
+    s.app.event(Event::Lock(true, false));
+    s.run(0.2);
+    assert_eq!(s.app.cfg.lock_src, MINE);
+    let asked: Vec<&Action> = s.log.iter().filter(|a| matches!(a, Action::LockImage(_))).collect();
+    assert!(asked.len() >= 2 && asked[asked.len() - 1] != asked[asked.len() - 2], "{asked:?}");
+    s.app.cfg.lock_src = PLAIN;
+    (s.app.cfg.lock_cam, s.app.cfg.lock_torch) = (true, true);
+    s.app.event(Event::SystemEnglish(true));
+    s.run(0.5);
+    s.shot("k6-renk");
+    let (k, _) = live(s, 4.0);
+    println!("kilit boşta: {k} kare");
+    assert!(k < 12);
+    // README için
+    (s.app.cfg.lock_cam, s.app.cfg.lock_torch) = (false, false);
+    s.app.weather = Some(karo_core::weather::Weather { code: 1, temp: 12.0, sunrise: 400, sunset: 1150, ..Default::default() });
+    let t = s.app.clock.epoch_ms;
+    s.app.event(Event::Notifs(HashMap::from([("com.android.mms".to_string(), note(2, "Emma", "Dinner at eight?", t - 9_000_000)), ("ornek.app0".into(), note(4, "Weekend trip", "Tickets are booked", t - 9_900_000))])));
+    s.app.guard.detail = "com.android.mms".into();
+    for (k, (src, look, at)) in [(SCENE, 0, (19, 12)), (SCENE, 1, (10, 8)), (SCENE, 2, (23, 41)), (SCENE, 3, (6, 45))].into_iter().enumerate() {
+        (s.app.cfg.lock_src, s.app.cfg.lock_look, s.hold) = (src, look, Some(at));
+        s.app.event(Event::Unlocked);
+        s.app.event(Event::Lock(true, true));
+        s.run(1.3);
+        s.shot(&format!("v{k}"));
+    }
+    s.hold = None;
+    // Kapalıysa hiç karışmaz.
+    s.app.event(Event::Unlocked);
+    s.app.cfg.lock_on = false;
+    s.app.event(Event::Lock(true, true));
+    s.run(0.3);
+    assert!(!s.app.locked() && s.log.contains(&Action::LockOn(false)));
+}
 /// Düzenleyici sayfasının yerine konuşur.
 fn page_says(s: &mut Sim, head: &str, text: &str) {
-    s.app.event(news(17, 0, &format!("{head}\n{text}")));
+    let q = |x: &str| x.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+    s.app.event(news(18, 0, &format!("[[\"{}\",\"{}\"]]", q(head), q(text))));
     s.run(0.1);
 }
 fn write_note(s: &mut Sim, title: &str, done: &str, text: &str, color: usize) {
@@ -1744,7 +1908,7 @@ fn write_note(s: &mut Sim, title: &str, done: &str, text: &str, color: usize) {
 fn close_note(s: &mut Sim) {
     s.app.event(Event::Back);
     s.run(0.1);
-    assert!(s.app.in_mini() && s.log.iter().any(|a| matches!(a, Action::Web(karo_core::mini::WebCmd::Script(j)) if j == "flush()")));
+    assert!(s.app.in_mini() && s.log.iter().any(|a| matches!(a, Action::Web(karo_core::mini::WebCmd::Pull(j)) if j == "bye()")));
     page_says(s, "bye", "");
     s.run(0.3);
 }

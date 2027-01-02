@@ -237,6 +237,20 @@ pub enum Event {
     Tone(String, String),
     /// Alarm çalıyor ya da sustu
     Ring(Option<crate::alarms::Ring>),
+    /// Ekran kapandı: (PIN var, önde WinKaroid vardı)
+    Lock(bool, bool),
+    /// Android'in kilidi açıldı
+    Unlocked,
+    /// Kilit sayfası yeniden önde ama kilit açılmadı
+    LockBack,
+    /// Kilit ekranı resmi: (dosya adı, resim)
+    LockWall(String, Option<Image>),
+    /// Kilit ekranı için seçilen fotoğraf sayısı
+    LockPicked(u32),
+    /// Telefonda çalan parça
+    Track(Option<crate::lock::Track>),
+    /// Güncelleme bildirimine dokunuldu
+    OpenUpdate,
     /// Yayın: 0 durdu, 1 bağlanıyor, 2 çalıyor, 3 açılamadı
     Radio(u32),
     /// Mağaza uygulamasının istediği resim: (yer, resim kimliği)
@@ -260,6 +274,18 @@ pub enum Action {
     /// Çalan alarmı kapat ya da ertele
     RingEnd(bool),
     PickTone(String),
+    /// Kilit sayfası kalktı: Android'in kilidini aç ya da pencereyi kapat
+    Unlock,
+    /// Kilit ekranı açık mı; her değişiklikte Android katmanına bildirilir
+    LockOn(bool),
+    LockImage(String),
+    LockDaily(String),
+    LockPick,
+    LockCamera,
+    /// Çalan parçayı öğren
+    Tracks,
+    /// Yeni sürüm bildirimi: (sürüm, kısa not)
+    UpdateNote(String, String),
     /// Android'den izin iste (perm::* bitleri)
     Perm(u32),
     Locate,
@@ -346,7 +372,7 @@ pub enum Key {
 pub enum Flag {
     Dark, Daily, Labels, Bold, Outline, Mono, Live, Photos, Calendar, Haptic, Status, Percent, Nav, Hour12, Fahrenheit,
     Pack, Glyphs, BackNotif, BackUsage, BackInfo, Badge, ShowSignal, ShowClock, ShowBattery, Feed, NewsImages,
-    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Blend, ShowDate, Eco, EcoSys, EcoPlain, Strip, Folders, Topics, FeedTitle, AutoPlace, AutoApps,
+    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Blend, ShowDate, Eco, EcoSys, EcoPlain, Strip, Folders, Topics, FeedTitle, AutoPlace, AutoApps, LockOn, LockMusic, LockCam, LockTorch, UpdateNote,
 }
 /// Seçenekli ayarlar
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -354,6 +380,7 @@ pub enum Pick {
     Lang, Bg, Shape, Shine, Gap, Grid, Scale, Icon, Flip, Motion, Menu, Sort, Ime,
     Drawer, Columns, Pull, Double, Ground, Plate, Cut, Margin, Align, Speed, Engine, Ai,
     Tempo, Auto, Fx, FxMany, AppFx, TapFx, FeedStyle, NewsLook, NewsCount, Quake,
+    LockSrc, LockLook, LockNews,
     EcoAt, Palette, Spread, NavStyle, NavMark, NavRight, NavSize, ClockAt, NameSize,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -366,7 +393,7 @@ pub enum Slide {
 pub enum Page {
     About,
     Power, Center,
-    Index, Look, Back, Tiles, Menu, Roles, Bars, Typing, System, Layouts,
+    Index, Lock, Look, Back, Tiles, Menu, Roles, Bars, Typing, System, Layouts,
     /// Sol sayfa, yapay zekâ ve hareketler
     Feed, Ai, Moves,
     /// İnternet izni ve bağlantı sınaması
@@ -429,6 +456,12 @@ pub enum Set {
     Undo,
     Role(usize),
     Perm(u32),
+    /// Kilit ekranı: dene, fotoğraf seç, ayrıntılı durum, hızlı durum kutusu
+    LockTry,
+    LockPhotos,
+    LockDetail,
+    LockSlot(u8),
+    LockAndroid,
     City,
     Hidden,
     CardOn(usize),
@@ -508,6 +541,8 @@ pub enum Do {
     City(String, f64, f64),
     Show(String),
     Host(usize),
+    LockDetail(String),
+    LockSlot(usize, String),
 }
 pub struct Item {
     pub label: String,
@@ -825,6 +860,9 @@ pub struct App {
     pub(crate) place_asked: bool,
     pub(crate) place_wait: bool,
     pub ring: Option<crate::alarms::Ring>,
+    pub lock: Option<crate::lock::Lock>,
+    pub guard: crate::lock::LockBook,
+    lock_told: Option<bool>,
     pub(crate) ring_down: Option<usize>,
     /// Parmak mağaza uygulamasının üstünde
     pub(crate) mini_down: bool,
@@ -834,7 +872,7 @@ pub struct App {
     pub s: f32,
     pub top: f32,
     pub bottom: f32,
-    inset: f32,
+    pub(crate) inset: f32,
     pub(crate) density: f32,
     pub phone: Phone,
     pub usage: HashMap<String, Usage>,
@@ -930,7 +968,7 @@ pub struct App {
     /// Harf şeridinde parmağın altındaki harf
     pub letter: Option<(char, f32)>,
     pub shortcuts: Vec<Shortcut>,
-    arrived: f64,
+    pub(crate) arrived: f64,
     /// Ekrana yeni dönüldü: süreler ilk karenin saatiyle başlar
     woke: bool,
     pub folder: Option<u32>,
@@ -994,7 +1032,7 @@ impl App {
         let tiles = read("duzen").and_then(|l| grid::load(&l, &mut uid, cfg.cols()));
         let usage = read("kullanim").unwrap_or_default();
         let mut app = App {
-            shop: Default::default(), mini: Default::default(), web_at: None, web_left: false, mini_net: Default::default(), mini_wait: vec![], radio: 0, station: Default::default(), boards: HashMap::new(), perms: 0, country: String::new(), place_at: 0, placed: false, place_asked: false, place_wait: false, ring: None, ring_down: None, mini_down: false, shop_tile: read("magaza-karo").is_some(),
+            shop: Default::default(), mini: Default::default(), web_at: None, web_left: false, mini_net: Default::default(), mini_wait: vec![], radio: 0, station: Default::default(), boards: HashMap::new(), perms: 0, country: String::new(), place_at: 0, placed: false, place_asked: false, place_wait: false, ring: None, lock: None, guard: Default::default(), lock_told: None, ring_down: None, mini_down: false, shop_tile: read("magaza-karo").is_some(),
             w: 1080.0, h: 2340.0, s: 2.75, top: 80.0, bottom: 0.0, inset: 0.0, density: 2.75,
             phone: Phone::default(), usage: load_usage(&usage), system_en: false,
             acc: cfg.accent(0), acc_from: cfg.accent(0), acc_to: cfg.accent(0), acc_t: 1.0, drift: 20.0, drift_v: 0.0, taps: vec![], touched: 0.0,
@@ -1522,7 +1560,26 @@ impl App {
             }
             Event::Touch { kind, x, y, t } => self.touch(kind, x, y, t),
             Event::Back => self.back(),
-            Event::Perms(v) => self.got_perms(v),
+            Event::Perms(v) => {
+                self.got_perms(v);
+                // Yeni kilit ekranı bir kez tanıtılır.
+                if !self.guard.seen && self.is_default && !self.apps.is_empty() && self.stack.is_empty() && self.lock.is_none() {
+                    self.guard.seen = true;
+                    self.save_lock();
+                    self.open(Page::Lock);
+                    self.lock_picture(false);
+                }
+            }
+            Event::Lock(secure, home) => self.lock_now(secure, home),
+            Event::Unlocked => self.unlocked(),
+            Event::LockBack => self.lock_back(),
+            Event::LockWall(n, i) => self.lock_wall(&n, i),
+            Event::LockPicked(n) => self.lock_picked(n),
+            Event::Track(t) => self.guard.track = t.filter(|t| !t.title.is_empty()),
+            Event::OpenUpdate => {
+                self.home();
+                self.open(Page::About);
+            }
             Event::Country(c) => self.got_country(c),
             Event::Place(r) => self.got_place(r),
             Event::Tone(u, n) => {
@@ -1702,8 +1759,8 @@ impl App {
     }
 
     pub fn back(&mut self) {
-        // Çalan alarm geri tuşuyla kaçırılmaz.
-        if self.ring.is_some() {
+        // Çalan alarm ve kilit geri tuşuyla geçilmez.
+        if self.ring.is_some() || self.lock.is_some() {
             return;
         }
         if self.input.is_some() {
@@ -1818,6 +1875,9 @@ impl App {
         self.touched = self.now;
         if self.ring.is_some() {
             return self.ring_touch(kind, x, y);
+        }
+        if self.lock.is_some() {
+            return self.lock_touch(kind, x, y, t);
         }
         if kind == Touch::Down {
             self.lab_stop();
@@ -2801,7 +2861,17 @@ impl App {
         }
         // Tasarruf modunda ve ölçümde yalnız bu karenin ayarları değişir, kayıtlı olanlar değil.
         let own = self.worn().map(|c| std::mem::replace(&mut self.cfg, c));
-        let moving = self.update(dt);
+        // Kilit sayfası her yeri kaplarken arkadaki hareketler kare harcamaz.
+        let behind = self.update(dt);
+        let page = self.lock_step(dt);
+        if self.lock.is_some() {
+            self.calm = page && self.lock_still();
+        }
+        let moving = page | (behind && (self.ring.is_some() || !self.lock_covers()));
+        if self.lock_told != Some(self.cfg.lock_on) {
+            self.lock_told = Some(self.cfg.lock_on);
+            self.actions.push(Action::LockOn(self.cfg.lock_on));
+        }
         if self.saving() {
             self.clock.sec = 0;
         }
@@ -3083,6 +3153,11 @@ impl App {
             return (2.05 - (self.now - t)).clamp(0.01, 2.0);
         }
         let low = self.saving();
+        if self.ring.is_none() && self.lock_covers() {
+            // Kilit ekranında yalnız dakika ve çalan parça izlenir.
+            let w = 60.05 - self.clock.sec as f64;
+            return if self.guard.track.is_some() && !self.paused { w.min(2.05) } else { w }.max(0.01);
+        }
         let mut w = (60.05 - self.clock.sec as f64).min(self.lab_wait());
         if self.stack.is_empty() && self.page.abs() < 0.99 && self.seen().any(|(w, t)| widgets::ticking(w, t) && !(low && widgets::clockwork(w))) {
             w = w.min(1.002 - self.clock.epoch_ms.rem_euclid(1000) as f64 / 1000.0);

@@ -11,7 +11,7 @@ use wasmi::{Caller, Config, Engine, Extern, Linker, Module, Store, StoreLimits, 
 pub const MINI: &str = "karo:u:";
 pub const SHOP: &str = "karo:magaza";
 /// Kit sürümü; daha yenisini isteyen uygulama kurulmaz.
-pub const API: u32 = 5;
+pub const API: u32 = 6;
 /// Mağaza uygulamalarının internet istekleri (aynı anda en çok dört)
 pub const NET_MINI: u8 = 24;
 pub const NET_MINI_END: u8 = 27;
@@ -170,6 +170,8 @@ pub enum WebCmd {
     Edit(String),
     /// Klavyeyi aç
     Keys,
+    /// Düzenleyiciye sorar; yanıtı 18 numaralı haberle gelir
+    Pull(String),
     /// Sayfada çalışacak betik (yalnız imzalı uygulamanın kendi metni)
     Script(String),
     /// Öndeki sayfanın küçük resmi, verilen yere
@@ -540,7 +542,7 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
     })?;
     l.func_wrap(M, "web", |c: C, k: u32, p: u32, n: u32, x: f32, y: f32, w: f32, h: f32| {
         // İzni olmayan uygulamanın isteği yok sayılır; düzenleyici yalnız kendi sayfasını açar.
-        let editor = c.data().editor && matches!(k, 1 | 2 | 15 | 17 | 18);
+        let editor = c.data().editor && matches!(k, 1 | 2 | 15 | 17 | 18 | 19);
         if !c.data().web && !editor {
             return;
         }
@@ -574,6 +576,7 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
                 WebCmd::Edit(s)
             }
             18 if editor => WebCmd::Keys,
+            19 if editor => WebCmd::Pull(t),
             16 => WebCmd::Shot(t.parse().unwrap_or(0).min(SLOTS - 1) as u8),
             _ => return,
         };
@@ -633,7 +636,8 @@ impl Running {
         if self.dead.is_some() {
             return None;
         }
-        let _ = self.store.set_fuel(FUEL);
+        // Uzun ve resimli notlar daha çok iş ister.
+        let _ = self.store.set_fuel(if self.editor { FUEL * 6 } else { FUEL });
         match f(self) {
             Ok(v) => Some(v),
             Err(e) => {
@@ -958,7 +962,7 @@ impl App {
     }
     /// Web penceresi yalnız uygulama tam ekranda ve önünde başka bir şey yokken görünür.
     pub(crate) fn mini_place(&mut self) {
-        let clear = self.in_mini() && self.ring.is_none() && self.input.is_none() && self.input_a < 0.05 && self.menu.is_none() && !self.paused && self.settings_a > 0.995 && self.turn > 0.995;
+        let clear = self.in_mini() && self.ring.is_none() && self.lock.is_none() && self.input.is_none() && self.input_a < 0.05 && self.menu.is_none() && !self.paused && self.settings_a > 0.995 && self.turn > 0.995;
         let want = self.mini.borrow().as_ref().filter(|r| clear && r.dead.is_none()).and_then(|r| r.want);
         if want != self.web_at {
             self.web_at = want;

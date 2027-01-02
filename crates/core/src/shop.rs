@@ -64,6 +64,7 @@ impl App {
     pub(crate) fn restore_shop(&mut self, read: &dyn Fn(&str) -> Option<String>) {
         let some = |n: &str| read(n).filter(|s| !s.is_empty());
         self.restore_boards(read);
+        self.restore_lock(&read("kilit").unwrap_or_default());
         self.shop.looked = some("magaza-bakis").and_then(|s| s.strip_prefix(concat!(env!("CARGO_PKG_VERSION"), " "))?.trim().parse().ok()).unwrap_or(0);
         self.shop.cards = some("katalog").and_then(|s| list(&s)).unwrap_or_default();
         for id in some("magaza").unwrap_or_default().split_whitespace() {

@@ -186,9 +186,13 @@ pub fn opened(e: &Env, a: Obj) {
         store::render(Msg::Ui(Event::Ring(Some(r))));
     }
 }
+pub fn ringing() -> bool {
+    lock(&RINGING).is_some()
+}
 fn hush(e: &Env) {
     TURN.fetch_add(1, Ordering::SeqCst);
     *lock(&RINGING) = None;
+    crate::guard::again(e);
     store::with_activity(|a, real| {
         if real {
             over_lock(e, a, false);

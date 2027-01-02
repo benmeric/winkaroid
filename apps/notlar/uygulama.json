@@ -1,7 +1,7 @@
 {
 "id": "notlar",
-"ver": "2.0.0",
-"api": 5,
+"ver": "2.0.1",
+"api": 6,
 "by": "WinKaroid",
 "kind": "app",
 "web": false,
@@ -12,13 +12,13 @@
 "name": "Notlar",
 "short": "Sınırsız yazı, yapılacaklar, resim; her not ana ekrana karo olur.",
 "long": "Tam sayfa düzenleyicide istediğin kadar yaz: başlık, kalın, liste, yapılacak, alıntı, fosforlu kalem, renkli yazı, resim.\n\n16 kağıt rengi, çizgili, kareli ve noktalı kağıt, 4 yazı tipi, 6 yazı boyu. Notları klasörle, sabitle, ara; silineni geri al.\n\nİstediğin notu ana ekrana karo olarak ekle, dokununca o not açılır. Notlar yalnız telefonunda durur, düzenleyici internete bağlanamaz.",
-"news": "Baştan yazıldı: tam sayfa düzenleyici, biçimler, resim, kağıtlar, klasörler, ana ekran karosu. Eski notların korunur."
+"news": "Yazılanların kaydedilmemesi düzeltildi."
 },
 "en": {
 "name": "Notes",
 "short": "Write as much as you like, with to-dos and pictures. Any note can be a home tile.",
 "long": "A full-page editor with no length limit: headings, bold, lists, to-dos, quotes, highlighter, coloured text and pictures.\n\n16 paper colours, lined, grid and dotted paper, 4 fonts and 6 text sizes. File notes in folders, pin them, search them and restore deleted ones.\n\nPut any note on the home screen as a tile; tap it and that note opens. Notes stay on your phone and the editor cannot reach the internet.",
-"news": "Rewritten: full-page editor, formatting, pictures, papers, folders and home tiles. Your old notes are kept."
+"news": "Fixed: what you typed was not being saved."
 },
 "editor": true
 }

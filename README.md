@@ -16,13 +16,13 @@
 
 I loved the tiles of Windows Phone but could not give up Android, so I put the two together. WinKaroid is a complete
 home screen written in Rust: tiles that turn and show what is going on, an app list a swipe away, and a look you can
-change down to a single tile. The whole app is about 6.9 MB. No ads, no account, nothing locked.
+change down to a single tile. The whole app is about 7.3 MB. No ads, no account, nothing locked.
 
 <p align="center"><img src="docs/demo.webp" alt="Tiles turning, themes changing, the app list and the left page" width="300"></p>
 
 | | |
 |---|---|
-| **Size** | about 6.9 MB |
+| **Size** | about 7.3 MB |
 | **Runs on** | Android 8.0 and later, 64 and 32 bit ARM |
 | **Speaks** | English and Turkish |
 | **Price** | free, every feature included |
@@ -49,6 +49,19 @@ lists and dozens more are built in, and widgets from your other apps fit in the 
 
 Start from a ready-made theme or mix your own: colour schemes, backgrounds, effects, corner shapes, icon styles, bars and
 gestures. Keep three looks of your own, and copy your whole setup as text to back it up.
+
+## The lock screen you remember
+
+<img src="docs/lock.jpg" alt="Four lock screen layouts" width="100%">
+
+Big time, day and date over a photo, detailed status from one app and counts from five others. Swipe up and the whole
+page follows your finger. Four layouts: Windows Phone, Windows 10, centred and slanted.
+
+- **Behind it:** a new photo every day, living scenery that follows your time and weather, your own photos, or a plain colour.
+- **On it:** music keys, notifications that arrive while locked (with or without their content), and camera and torch shortcuts.
+- **Your security stays with Android.** Your PIN, pattern and fingerprint still do the unlocking; WinKaroid never sees them.
+
+It is on by default and needs Android's *Appear on top* permission. Turn it off any time in *Settings > lock screen*.
 
 ## A store of its own
 
@@ -115,7 +128,7 @@ Turn off battery restrictions for WinKaroid in the phone's app settings.
 
 </details>
 
-New versions announce themselves on the home screen. **Settings > about > update now** downloads from this repository,
+New versions announce themselves with a notification and on the home screen. **Settings > about > update now** downloads from this repository,
 and Android asks you to confirm. Your layout stays.
 
 ## Privacy
@@ -131,7 +144,8 @@ Data comes straight from these public sources, and only for the features you use
 - Store: the app list and packages come from this repository through `raw.githubusercontent.com`, when you open the store or install an app
 - Internet: the pages you open, Google Translate when you ask for a translation, and the search engine you pick (DuckDuckGo unless you change it). Android's WebView may check addresses with Google Safe Browsing. Your provider and the sites still see your visit.
 - Radio: the station list comes from `*.api.radio-browser.info`, which also counts the station you open. The sound comes straight from the station, and some stations stream without encryption. This is the only unencrypted traffic.
-- Updates: `api.github.com` about every 12 hours, and a download from `github.com` only when you ask for it. The about page also reads the donation link from `raw.githubusercontent.com`.
+- Daily lock screen photo: `tr.wikipedia.org` or `en.wikipedia.org`, and the picture from `thumb.wikimedia.org` or `upload.wikimedia.org`, once a day and only on Wi-Fi after the first one. Other backgrounds use no internet.
+- Updates: `api.github.com` about every 12 hours, also in the background so it can notify you (off in *Settings > about*), and a download from `github.com` only when you ask for it. The about page also reads the donation link from `raw.githubusercontent.com`.
 - AI: only if you enter **your own** API key and ask something. The key is kept in WinKaroid's private folder on the phone and is sent only to the service you chose. This repository and the APK contain no API keys.
 
 ## Build from source

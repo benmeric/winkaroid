@@ -53,8 +53,11 @@ static LOAD: Mutex<(String, String, String)> = Mutex::new((String::new(), String
 static RAISED: Mutex<(String, f64)> = Mutex::new((String::new(), 0.0));
 static FIXES: AtomicI32 = AtomicI32::new(0);
 
-/// Not düzenleyicinin sayfası: ağı kapalıdır, içeriği uygulama verir.
-const EDIT: &str = "edit:";
+/// Not düzenleyicinin sekmeleri: ağı kapalıdır, içeriği uygulama verir. Adresine bakılmaz; Android onu kendisi değiştirir.
+static EDITORS: Mutex<Vec<u32>> = Mutex::new(vec![]);
+fn is_editor(id: u32) -> bool {
+    lock(&EDITORS).contains(&id)
+}
 
 /// Yalnız öndeki sekmenin haberi uygulamaya gider.
 fn tell(id: u32, kind: u32, n: u32, text: &str) {
@@ -80,6 +83,9 @@ fn url(id: u32) -> String {
     lock(&TABS).iter().find(|t| t.0 == id).map(|t| t.1.clone()).unwrap_or_default()
 }
 fn set_url(id: u32, u: &str) {
+    if is_editor(id) {
+        return;
+    }
     let mut g = lock(&TABS);
     match g.iter_mut().find(|t| t.0 == id) {
         Some(t) => t.1 = u.into(),
@@ -98,6 +104,7 @@ pub fn run(c: WebCmd) {
 fn act(e: &Env, c: WebCmd) -> Option<()> {
     match c {
         WebCmd::Load(u) => {
+            lock(&EDITORS).clear();
             let v = ensure(e)?;
             FIXES.store(0, Ordering::Relaxed);
             load(e, v, &u, CUR.load(Ordering::Relaxed))?;
@@ -108,14 +115,35 @@ fn act(e: &Env, c: WebCmd) -> Option<()> {
             *lock(&OPTIONS) = "jb".into();
             let id = CUR.load(Ordering::Relaxed);
             let v = ensure(e)?;
-            set_url(id, EDIT);
+            if !is_editor(id) {
+                lock(&EDITORS).push(id);
+            }
             options(e, v);
             let sig = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
             e.call(WEB, v, "loadDataWithBaseURL", sig, &[l(e.str("https://not.winkaroid.invalid/")), l(e.str(&html)), l(e.str("text/html")), l(e.str("utf-8")), l(std::ptr::null_mut())])?;
             place(e)
         }
+        WebCmd::Pull(js) => {
+            let (_, v) = page().filter(|p| is_editor(p.0.id))?;
+            let to = e.own(context(), "com.rumer.winkaroid.Reply", "()V", &[])?;
+            e.call(WEB, v, "evaluateJavascript", "(Ljava/lang/String;Landroid/webkit/ValueCallback;)V", &[l(e.str(&js)), l(to)])?;
+            fit_keys(e);
+            Some(())
+        }
         WebCmd::Keys => {
-            let (_, v) = page()?;
+            let (p, v) = page()?;
+            // Pencere ekrana gelmeden klavye açılmaz: az sonra yeniden denenir.
+            if !p.on || !e.bool(VIEW, v, "hasWindowFocus", "()Z", &[]) {
+                let n = KEYS.fetch_add(1, Ordering::Relaxed);
+                if n < 12 {
+                    std::thread::spawn(|| {
+                        std::thread::sleep(std::time::Duration::from_millis(120));
+                        run(WebCmd::Keys);
+                    });
+                }
+                return Some(());
+            }
+            KEYS.store(0, Ordering::Relaxed);
             e.call(VIEW, v, "requestFocus", "()Z", &[]);
             e.call("android/view/inputmethod/InputMethodManager", service(e, "input_method")?, "showSoftInput", "(Landroid/view/View;I)Z", &[l(v), i(0)])?;
             Some(())
@@ -326,14 +354,15 @@ fn place(e: &Env) -> Option<()> {
     };
     if page().is_none() {
         // Etkinlik yenilendiyse sayfa baştan yüklenir.
+        if is_editor(id) {
+            tell(id, 16, 0, "");
+            return Some(());
+        }
         let u = url(id);
         if u.is_empty() {
             return Some(());
         }
-        if u == EDIT {
-            tell(id, 16, 0, "");
-            return Some(());
-        }
+
         let v = ensure(e)?;
         load(e, v, &u, id)?;
     }
@@ -352,6 +381,41 @@ fn place(e: &Env) -> Option<()> {
         p.on = true;
     }
     e.call(VIEW, v, "requestFocus", "()Z", &[]);
+    Some(())
+}
+
+static KEYS: AtomicI32 = AtomicI32::new(0);
+/// Klavye düzenleyicinin altını kapatmasın: pencerenin altı klavyenin üstünde bitirilir.
+fn fit_keys(e: &Env) -> Option<()> {
+    let want = (*lock(&PLACE))?;
+    let (p, v) = page().filter(|p| p.0.on)?;
+    let (screen, keys) = store::with_activity(|a, real| {
+        let w = e.obj("android/app/Activity", real.then_some(a)?, "getWindow", "()Landroid/view/Window;", &[])?;
+        let d = e.obj("android/view/Window", w, "getDecorView", "()Landroid/view/View;", &[])?;
+        let h = e.on_screen(d)?[1] + e.int(VIEW, d, "getHeight", "()I", &[])?;
+        const WI: &str = "android/view/WindowInsets";
+        // Android 11 ve sonrası klavyenin boyunu söyler.
+        let n = e.obj(VIEW, v, "getRootWindowInsets", "()Landroid/view/WindowInsets;", &[]);
+        let k = n.and_then(|n| e.obj(WI, n, "getInsets", "(I)Landroid/graphics/Insets;", &[i(8)])).and_then(|x| e.field_int("android/graphics/Insets", x, "bottom"));
+        let k = k.unwrap_or_else(|| {
+            let go = || {
+                let r = e.new("android/graphics/Rect", "()V", &[])?;
+                e.call(VIEW, v, "getWindowVisibleDisplayFrame", "(Landroid/graphics/Rect;)V", &[l(r)])?;
+                Some((h - e.field_int("android/graphics/Rect", r, "bottom")?).max(0))
+            };
+            go().unwrap_or(0)
+        });
+        Some((h, k))
+    })?;
+    let top = e.on_screen(v)?[1];
+    let now = e.field_int(PARAMS, p.params as Obj, "height")?;
+    // Küçük değerler alt tuşlardır, klavye değildir.
+    let room = if keys > screen / 6 { (screen - keys - top).clamp(200, want[3]) } else { want[3] };
+    let real = e.int(VIEW, v, "getHeight", "()I", &[]).unwrap_or(now);
+    if (room - now).abs() > 6 && (room - real).abs() > 6 {
+        e.set_int(PARAMS, p.params as Obj, "height", room);
+        e.call(MANAGER, p.wm as Obj, "updateViewLayout", "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V", &[l(v), l(p.params as Obj)]);
+    }
     Some(())
 }
 
@@ -487,6 +551,7 @@ fn erase(e: &Env) -> Option<()> {
         e.call("android/webkit/WebStorage", s, "deleteAllData", "()V", &[]);
     }
     lock(&TABS).clear();
+    lock(&EDITORS).clear();
     CUR.store(0, Ordering::Relaxed);
     *lock(&PLACE) = None;
     *lock(&LOAD) = Default::default();
@@ -722,7 +787,7 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldOverrideUrl
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageStarted(env: *mut JNIEnv, _: Obj, v: Obj, at: Obj, _: Obj) {
     let e = Env(env);
     let Some(id) = who(&e, v) else { return };
-    if url(id) == EDIT {
+    if is_editor(id) {
         return;
     }
     let u = e.string_max(at, 8000).unwrap_or_default();
@@ -737,7 +802,7 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageStarted(env
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageFinished(env: *mut JNIEnv, _: Obj, v: Obj, at: Obj) {
     let e = Env(env);
     let Some(id) = who(&e, v) else { return };
-    if url(id) == EDIT {
+    if is_editor(id) {
         e.scope(|| settle(&e));
         return;
     }
@@ -826,6 +891,14 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onHideCustomVie
     let e = Env(env);
     e.scope(|| leave_full(&e));
 }
+/// Düzenleyiciye sorulan sorunun yanıtı
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_Reply_onReceiveValue(env: *mut JNIEnv, _: Obj, v: Obj) {
+    let e = Env(env);
+    if let Some(s) = e.string_max(v, 6 << 20).filter(|s| s.len() > 4) {
+        store::render(Msg::Ui(Event::Web(WebNews { kind: 18, n: 0, text: s })));
+    }
+}
 /// Kendi sayfalarımız (radyo, not düzenleyici) bize böyle seslenir; sitelerin soruları yanıtsız kapanır.
 #[no_mangle]
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onJsPrompt(env: *mut JNIEnv, _: Obj, v: Obj, _: Obj, head: Obj, text: Obj, back: Obj) -> u8 {
@@ -835,7 +908,7 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onJsPrompt(env:
     if head == crate::radio::SAYS {
         let s = e.string_max(text, 10).unwrap_or_default();
         e.scope(|| crate::radio::says(&e, v, &s));
-    } else if let Some(id) = who(&e, v).filter(|id| url(*id) == EDIT) {
+    } else if let Some(id) = who(&e, v).filter(|id| is_editor(*id)) {
         // Düzenlenen not uzun olabilir; kısaltılmadan gider.
         let text = e.string_max(text, 3 << 20).unwrap_or_default();
         if id == CUR.load(Ordering::Relaxed) {

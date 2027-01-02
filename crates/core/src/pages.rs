@@ -217,6 +217,7 @@ pub(crate) fn title(a: &App, p: Page) -> String {
         Page::Run => "",
         Page::Power => l("pil ve performans", "battery and speed"),
         Page::Center => l("hızlı düğmeler", "quick actions"),
+        Page::Lock => l("kilit ekranı", "lock screen"),
         Page::Look => l("tema ve renk", "theme and colour"),
         Page::Icons => l("zemin ve simge", "backgrounds and icons"),
         Page::Faces => l("canlı kutucuklar", "live tiles"),
@@ -242,6 +243,7 @@ pub(crate) fn title(a: &App, p: Page) -> String {
 
 pub(crate) fn page_icon(p: Page) -> char {
     match p {
+        Page::Lock => ic::LOCK,
         Page::Look => ic::PALETTE,
         Page::Back => ic::WALLPAPER,
         Page::Tiles => ic::VIEW_MODULE,
@@ -268,7 +270,7 @@ pub(crate) fn page_icon(p: Page) -> char {
 }
 
 /// Ayarlarda arama: (sayfa, Türkçe, İngilizce)
-const FIND: [(Page, &str, &str); 98] = [
+const FIND: [(Page, &str, &str); 102] = [
     (Page::Power, "Tasarruf modu, pil, şarj azalınca", "Battery saver, low battery"), (Page::Power, "RAM, işlemci ve pil ölçümü, hız testi", "RAM, CPU and battery test, speed"), (Page::Moves, "Hızlı düğmeler, eylem merkezi", "Quick actions, action center"),
     (Page::Look, "Renk düzeni, çok renkli kutular", "Colour scheme, multicolour tiles"), (Page::Look, "Benim temalarım, tema sakla", "My themes, save theme"), (Page::Look, "Renk geçişi", "Colour blend"), (Page::Back, "Fotoğrafı karart", "Dim photo"), (Page::Bars, "Orta tuş, sağ tuş, alt çubuk rengi", "Middle key, right key, bottom bar colour"), (Page::Bars, "Saatin yeri, tarih", "Clock position, date"), (Page::Layouts, "Yedek al, geri yükle", "Back up, restore"), (Page::Tiles, "Ad boyu", "Name size"),
     (Page::About, "Güncelleme, yeni sürüm", "Update, new version"), (Page::About, "Hakkında, GitHub, açık kaynak", "About, GitHub, open source"), (Page::About, "Bağış, kahve ısmarla", "Donate, buy a coffee"),
@@ -298,6 +300,7 @@ const FIND: [(Page, &str, &str); 98] = [
     (Page::Roles, "Telefon, galeri, tarayıcı uygulaması", "Phone, gallery, browser app"), (Page::Roles, "Varsayılan müzik ve harita", "Default music and maps"),
     (Page::Moves, "Aşağı çekme", "Pull down"), (Page::Moves, "Çift dokunma", "Double tap"), (Page::Moves, "Animasyon hızı", "Animation speed"), (Page::Moves, "Titreşim", "Vibration"),
     (Page::Typing, "Dil", "Language"), (Page::Typing, "Klavye: Gboard, SwiftKey", "Keyboard: Gboard, SwiftKey"),
+    (Page::Lock, "Kilit ekranı, Windows Phone kilidi", "Lock screen, Windows Phone lock"), (Page::Lock, "Kilit ekranı fotoğrafı, günün fotoğrafı, manzara", "Lock screen photo, daily photo, scenery"), (Page::Lock, "Ayrıntılı durum, hızlı durum", "Detailed status, quick status"), (Page::About, "Güncelleme bildirimi", "Update notification"),
     (Page::System, "Bildirim izni", "Notification access"), (Page::System, "Uygulama izinleri: alarm, konum, üstte gösterme", "App permissions: alarm, location, overlay"), (Page::Weather, "Konumuma göre hava", "Weather by location"), (Page::System, "Varsayılan ana ekran", "Default home app"), (Page::System, "Sıfırla", "Reset"), (Page::System, "Uygulama bilgisi", "App info"),
     (Page::Net, "Veri kullanımını kısıtla", "Restrict data usage"), (Page::Weather, "Hava gelmiyor", "Weather missing"), (Page::Menu, "Alttan açılan menü", "Menu from the bottom"),
     (Page::Menu, "Sütun sayısı", "Columns"), (Page::Feed, "Kart biçimi: renkli, cam, düz", "Card style: colour, glass, plain"), (Page::Faces, "Büyük simgeli arka yüz", "Big icon back face"),
@@ -401,7 +404,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             let net = if a.cut_off() { l("Kapalı", "Blocked") } else if a.live.net.up { l("Çalışıyor", "Working") } else { l("Yok", "None") };
             type Group<'a> = (&'a str, Vec<(Page, &'a str)>);
             let groups: [Group; 4] = [
-                (l("Görünüm", "Look"), vec![(Page::Look, look.as_str()), (Page::Back, bg), (Page::Tiles, ["4", "6", "8"][c.grid.min(2) as usize]), (Page::Icons, ground::names()[c.ground.min(5) as usize]), (Page::Faces, effect)]),
+                (l("Görünüm", "Look"), vec![(Page::Look, look.as_str()), (Page::Lock, if c.lock_on { crate::lock::looks()[c.lock_look.min(3) as usize] } else { l("Kapalı", "Off") }), (Page::Back, bg), (Page::Tiles, ["4", "6", "8"][c.grid.min(2) as usize]), (Page::Icons, ground::names()[c.ground.min(5) as usize]), (Page::Faces, effect)]),
                 (l("Sayfalar", "Pages"), vec![(Page::Store, ""), (Page::Layouts, ""), (Page::Gallery, ""), (Page::Menu, menu), (Page::Feed, if c.feed { engine } else { l("Kapalı", "Off") }), (Page::Bars, "")]),
                 (l("Akıllı", "Smart"), vec![(Page::Ai, a.service().map_or("", |x| x.1.name)), (Page::Weather, city), (Page::Roles, "")]),
                 (l("Telefon", "Phone"), vec![(Page::Moves, ""), (Page::Typing, if tr::english() { "English" } else { "Türkçe" }), (Page::Net, net), (Page::Power, if a.saving() { l("Tasarruf açık", "Saver on") } else { "" }), (Page::System, ""), (Page::About, env!("CARGO_PKG_VERSION"))]),
@@ -617,6 +620,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.text(cv, l("Grup yapmak için bir uygulamaya basılı tut ve başka bir uygulamanın üstüne sürükle. Üstte çıkan alanlara bırakırsan ana sayfaya eklenir ya da gizlenir. Harf şeridi A - Z sırasında çıkar.", "To make a group, hold an app and drag it onto another. Drop it on the areas at the top to add it to home or hide it. The letter strip shows in A - Z order."));
             u.button(cv, &format!("{} ({})", l("gizli uygulamalar", "hidden apps"), a.hidden.len()), "", Set::Hidden);
         }
+        Page::Lock => lock(&mut u, cv),
         Page::Roles => {
             u.text(cv, l("Her iş için kendi uygulamanı seç. Ana sayfadaki kutucuk da ona göre değişir.", "Pick your own app for each job. The home tile follows your choice."));
             for (k, r) in ROLES.iter().enumerate() {
@@ -1056,6 +1060,120 @@ impl App {
     }
 }
 
+/// Kilit ekranı ayarları: üstte küçük örnek, altında Windows Phone'daki sırayla seçenekler
+fn lock(u: &mut Ui, cv: &mut Canvas) {
+    use crate::app::perm;
+    use crate::lock as k;
+    let (a, t, s, c) = (u.a, u.t, u.s, &u.a.cfg);
+    // Örnek
+    let w = u.wide() * 0.44;
+    let r = Rect::new(u.m, u.y, w, w * a.h / a.w);
+    if !u.off(r.h) {
+        let hit = Hit::Set(Set::LockTry);
+        pose(a, cv, r, hit);
+        if c.lock_on {
+            a.lock_preview(cv, r);
+        } else {
+            cv.rect(r, t.fg.a(0.08));
+            cv.icon(ic::LOCK, r.cx(), r.cy(), 44.0 * s, t.dim);
+        }
+        cv.frame(r, 1.4 * s, t.fg.a(0.35));
+        cv.hit(r, hit);
+        cv.restore();
+        let (x, room) = (r.x + r.w + 18.0 * s, u.wide() - r.w - 18.0 * s);
+        let n = cv.paragraph(l("Ekran açılınca Windows Phone'daki gibi bu sayfa karşılar. Yukarı kaydır, kilit açılır.", "This page greets you when the screen turns on, as on Windows Phone. Swipe up to unlock."), x, r.y + 16.0 * s, Light, 16.0 * s, t.fg, room, 8);
+        let y = r.y + (n as f32 * 20.5 + 26.0) * s;
+        let m = cv.paragraph(l("PIN ve parmak izin Android'de kalır, güvenliğin değişmez.", "Your PIN and fingerprint stay with Android, so your security does not change."), x, y, Light, 14.0 * s, t.dim, room, 6);
+        let b = Rect::new(x, (y + (m as f32 * 18.0 + 6.0) * s).min(r.y + r.h - 42.0 * s), room, 42.0 * s);
+        let hit = Hit::Set(Set::LockTry);
+        if c.lock_on {
+            pose(a, cv, b, hit);
+            cv.frame(b, 1.8 * s, t.fg);
+            let txt = l("şimdi dene", "try it now");
+            let tw = cv.measure(txt, Light, 17.0 * s);
+            cv.text(txt, b.cx() - tw / 2.0, b.cy() + 6.0 * s, Light, 17.0 * s, t.fg);
+            cv.hit(b, hit);
+            cv.restore();
+        }
+    }
+    u.y += r.h + 14.0 * s;
+    u.toggle(cv, l("WinKaroid kilit ekranı", "WinKaroid lock screen"), c.lock_on, Flag::LockOn);
+    if !c.lock_on {
+        u.text(cv, l("Kapalıyken telefonun kendi kilit ekranı görünür.", "When off, the phone's own lock screen is shown."));
+        return;
+    }
+    if a.perms != 0 && !a.can(perm::OVERLAY) {
+        u.button(cv, l("gereken izni ver", "grant the permission it needs"), l("\"Ekranın üstünde görünmek\" izni olmadan ekran açılınca çıkamaz. Açılan sayfada WinKaroid'in anahtarını aç.", "Without \"Appear on top\" it cannot show when the screen turns on. Turn on the switch for WinKaroid on the next page."), Set::Perm(perm::OVERLAY));
+    }
+    u.head(cv, l("Arka plan", "Background"));
+    u.pick(cv, "", &k::sources(), c.lock_src, Pick::LockSrc);
+    match c.lock_src {
+        k::DAILY => {
+            let g = &a.guard.credit;
+            if g.day > 0 {
+                u.text(cv, &if g.title.is_empty() { g.by.clone() } else { format!("{}\n{}", g.title, g.by) });
+            }
+            u.text(cv, l("Her gün Wikimedia Commons'ın seçtiği özgür lisanslı fotoğraf, yalnız Wi-Fi'de indirilir. İlk fotoğraf gelene dek canlı manzara görünür.", "A freely licensed photo chosen by Wikimedia Commons every day, downloaded only on Wi-Fi. Until the first one arrives you see the living scenery."));
+        }
+        k::SCENE => u.text(cv, l("Dağların üstündeki gökyüzü saate, gün doğumuna ve havaya göre değişir; yağmur, kar ve yıldızlar gerçek zamanlıdır.", "The sky over the mountains follows the time, the sunrise and the weather, with live rain, snow and stars.")),
+        k::MINE => {
+            let n = a.guard.photos;
+            let note = if n == 0 { l("En çok 8 fotoğraf; her kilitlenişte sıradaki görünür.", "Up to 8 photos; each lock shows the next one.").to_string() } else { format!("{n} {}", l("fotoğraf, her kilitlenişte sıradaki görünür", "photos, each lock shows the next one")) };
+            u.button(cv, l("fotoğraf seç", "choose photos"), &note, Set::LockPhotos);
+        }
+        k::HOME if a.wall.is_none() => u.button(cv, l("ana ekran fotoğrafı seç", "choose a home wallpaper"), "", Set::PickWall),
+        _ => {}
+    }
+    u.head(cv, l("Düzen", "Layout"));
+    u.pick(cv, "", &k::looks(), c.lock_look, Pick::LockLook);
+    u.head(cv, l("Ayrıntılı durum gösterecek uygulama", "Choose an app to show detailed status"));
+    let d = a.guard.detail.as_str();
+    let app = a.apps.iter().find(|x| crate::kinds::package(&x.id) == d);
+    let (i, name) = match d {
+        "" => (ic::AUTO_AWESOME, l("Kendiliğinden", "Automatic")),
+        "-" => (ic::REMOVE, l("Hiçbiri", "None")),
+        "takvim" => (ic::CALENDAR_MONTH, l("Takvim", "Calendar")),
+        "hava" => (ic::PARTLY_CLOUDY_DAY, l("Hava durumu", "Weather")),
+        _ => (ic::NOTIFICATIONS, app.map_or("?", |x| x.label.as_str())),
+    };
+    u.go(cv, i, name, l("Tarihin altındaki üç satır", "The three lines under the date"), Set::LockDetail);
+    u.head(cv, l("Hızlı durum gösterecek uygulamalar", "Choose apps to show quick status"));
+    // Windows Phone'un ayar sayfasındaki beş kare
+    let v = a.quick_apps();
+    let g = 8.0 * s;
+    let z = (u.wide() - 4.0 * g) / 5.0;
+    for i in 0..5usize {
+        let r = Rect::new(u.m + i as f32 * (z + g), u.y, z, z);
+        let hit = Hit::Set(Set::LockSlot(i as u8));
+        pose(a, cv, r, hit);
+        match v.get(i).filter(|p| *p != "-") {
+            Some(p) => {
+                cv.rect(r, t.acc);
+                a.lock_icon(cv, p, r.cx(), r.cy(), z * 0.5);
+            }
+            None => {
+                cv.frame(r, 1.6 * s, t.dim);
+                cv.icon(ic::ADD, r.cx(), r.cy(), z * 0.42, t.dim);
+            }
+        }
+        cv.hit(r, hit);
+        cv.restore();
+    }
+    u.y += z + 14.0 * s;
+    u.text(cv, l("Bildirimi olan uygulamanın simgesi ve sayısı en altta görünür.", "Apps with notifications show their icon and count at the bottom."));
+    if !a.notif_access {
+        u.button(cv, l("bildirim erişimini aç", "allow notification access"), l("Sayılar, gelen bildirimler ve çalan müzik için gerekir.", "Needed for counts, new notifications and the playing song."), Set::Go(Page::System));
+    }
+    u.head(cv, l("Gösterilecekler", "Show"));
+    u.pick(cv, l("Kilitliyken gelen bildirimler", "Notifications that arrive while locked"), &[l("Açık", "On"), l("İçeriği gizle", "Hide content"), l("Kapalı", "Off")], c.lock_news, Pick::LockNews);
+    u.toggle(cv, l("Çalan müzik ve tuşları", "Playing music and its keys"), c.lock_music, Flag::LockMusic);
+    u.toggle(cv, l("Kamera kısayolu", "Camera shortcut"), c.lock_cam, Flag::LockCam);
+    u.toggle(cv, l("Fener kısayolu", "Torch shortcut"), c.lock_torch, Flag::LockTorch);
+    u.head(cv, l("Çift kilit olmasın diye", "To avoid two lock screens"));
+    u.text(cv, l("Telefonunda PIN ya da desen yoksa Android'in ekran kilidini \"Yok\" yap; yalnız bu ekran kalır. PIN varsa kaydırınca Android onu sorar, parmak izi doğrudan açar.", "If you use no PIN or pattern, set Android's screen lock to \"None\" so only this one remains. With a PIN, Android asks for it after the swipe; a fingerprint unlocks right away."));
+    u.button(cv, l("Android'in ekran kilidi ayarı", "Android's screen lock setting"), "", Set::LockAndroid);
+}
+
 /// Mağaza uygulamaları WinKaroid'in içinde çalıştığı için izinler bir kez, buradan verilir.
 fn permits(u: &mut Ui, cv: &mut Canvas) {
     use crate::live::NEEDS;
@@ -1146,6 +1264,12 @@ fn about(u: &mut Ui, cv: &mut Canvas) {
         u.button(cv, l("tarayıcıdan indir", "download in browser"), l("Güncelleme buradan kurulmazsa GitHub sayfasındaki WinKaroid.apk dosyasını indirip aç.", "If it cannot install from here, download WinKaroid.apk from the GitHub page and open it."), Set::Web(2));
     }
     u.toggle(cv, l("Güncellemeleri denetle", "Check for updates"), a.cfg.updates, Flag::Updates);
+    if a.cfg.updates {
+        u.toggle(cv, l("Yeni sürüm çıkınca bildirim gönder", "Notify me about new versions"), a.cfg.update_note, Flag::UpdateNote);
+        if a.cfg.update_note && a.perms != 0 && !a.can(crate::app::perm::NOTIFY) {
+            u.button(cv, l("bildirim iznini ver", "allow notifications"), "", Set::Perm(crate::app::perm::NOTIFY));
+        }
+    }
 
     u.head(cv, l("Proje", "Project"));
     if up.fund.is_some() {

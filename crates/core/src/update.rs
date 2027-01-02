@@ -107,6 +107,12 @@ pub fn fund(s: &str) -> Option<String> {
         .or_else(|| user("github").map(|u| format!("https://github.com/sponsors/{u}")))
 }
 
+/// Son sürümü soran istek; GitHub'a hiçbir kişisel bilgi gitmez.
+pub fn request() -> Req {
+    let head = vec![("Accept".into(), "application/vnd.github+json".into())];
+    Req { tag: NET_UPDATE, url: format!("https://api.github.com/repos/{REPO}/releases/latest"), head, ..Req::default() }
+}
+
 impl App {
     pub(crate) fn restore_update(&mut self, s: &str) {
         for x in s.lines() {
@@ -140,8 +146,7 @@ impl App {
         self.update.stage = Stage::Checking;
         // Yanıt gelmezse bir saat sonra yeniden denenir.
         self.update.due = self.clock.epoch_ms + HOUR;
-        let head = vec![("Accept".into(), "application/vnd.github+json".into())];
-        self.actions.push(Action::Http(Req { tag: NET_UPDATE, url: format!("https://api.github.com/repos/{REPO}/releases/latest"), head, ..Req::default() }));
+        self.actions.push(Action::Http(request()));
     }
     /// Hakkında sayfası açılınca: bağış adresi günde bir tazelenir.
     pub(crate) fn about_opened(&mut self) {
@@ -167,6 +172,11 @@ impl App {
                 self.update.known = true;
                 self.update.found = Some(r).filter(|r| r.version > current() && (r.full.is_some() || r.sade.is_some()));
                 self.update.due = now + 12 * HOUR;
+                // Aynı sürüm için Android katmanı yalnız bir kez bildirim gösterir.
+                if let Some(r) = self.update.found.as_ref().filter(|_| self.cfg.update_note) {
+                    let note = r.notes.lines().next().unwrap_or("").to_string();
+                    self.actions.push(Action::UpdateNote(name(r.version), note));
+                }
             }
             // Henüz sürüm yayımlanmamış
             Err(e) if e.starts_with("HTTP 404") => {

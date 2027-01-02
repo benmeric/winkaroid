@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod alarms;
 pub mod live;
+pub mod lock;
 pub mod app;
 pub mod bag;
 pub mod canvas;

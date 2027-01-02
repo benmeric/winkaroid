@@ -16,12 +16,21 @@
 
 Windows Phone'un karolarını çok seviyordum ama Android'den de vazgeçemiyordum, ikisini birleştirdim. WinKaroid, Rust ile yazılmış bir
 ana ekran: dönen ve olan biteni gösteren karolar, bir kaydırma uzakta uygulama listesi ve tek karoya kadar değiştirilebilen
-bir görünüm. Uygulamanın tamamı yaklaşık 6,9 MB. Reklam yok, hesap yok, kilitli özellik yok.
+bir görünüm. Uygulamanın tamamı yaklaşık 7,3 MB. Reklam yok, hesap yok, kilitli özellik yok.
 
 <p align="center"><img src="docs/demo.webp" alt="Dönen karolar, değişen temalar, uygulama listesi ve sol sayfa" width="300"></p>
 
 <img src="docs/tiles.jpg" alt="Farklı temalarda dört ana ekran" width="100%">
 <img src="docs/customise.jpg" alt="Karo düzenleme, galeri ve renk düzenleri" width="100%">
+
+## Kilit ekranı
+
+<img src="docs/lock.jpg" alt="Dört kilit ekranı düzeni" width="100%">
+
+Windows Phone'un kilit ekranı: fotoğrafın üstünde büyük saat, gün, tarih, seçtiğin uygulamanın ayrıntılı durumu ve beş uygulamanın bildirim sayısı.
+Yukarı kaydırınca sayfa parmağınla birlikte kalkar. Arkasında her gün yeni bir fotoğraf, saate ve havaya göre değişen manzara ya da kendi
+fotoğrafların durur. Dört düzen, müzik tuşları, kilitliyken gelen bildirimler, kamera ve fener kısayolu var.
+Hazır açık gelir, Android'in *Diğer uygulamaların üstünde göster* iznini ister; **Ayarlar > kilit ekranı** ile kapatılır. PIN, desen ve parmak izi Android'de kalır, WinKaroid bunları görmez.
 
 ## Mağaza
 <img src="docs/store.jpg" alt="Mağaza, Hava Durumu, Notlar ve Radyo" width="100%">
@@ -92,7 +101,8 @@ her şeyi metin olarak yedekleme (ayarlar > hazır düzenler > yedek).
 WinKaroid'in kendi sunucusu yoktur. Bağlandığı yerler:
 
 - Hava ve şehir arama: `api.open-meteo.com`, `geocoding-api.open-meteo.com`; yanıt vermezse `api.met.no`. Yalnız koordinat gider: seçilen şehrinki ya da izin verirsen yaklaşık konumun (1 km'ye yuvarlanır). Yer adı Android'den gelir.
-- Güncelleme: `api.github.com` (yaklaşık 12 saatte bir) ve yalnız sen istersen `github.com` indirmesi; hakkında sayfası açılınca bağış adresi için `raw.githubusercontent.com`
+- Kilit ekranının günlük fotoğrafı: `tr.wikipedia.org` ya da `en.wikipedia.org`, resim `thumb.wikimedia.org` ya da `upload.wikimedia.org`; günde bir, ilkinden sonra yalnız Wi-Fi'de
+- Güncelleme: `api.github.com` (yaklaşık 12 saatte bir, bildirim için arka planda da; hakkında sayfasından kapanır) ve yalnız sen istersen `github.com` indirmesi; hakkında sayfası açılınca bağış adresi için `raw.githubusercontent.com`
 - Mağaza: liste ve paketler bu depodan, `raw.githubusercontent.com` üzerinden; yalnız mağazayı açınca ya da uygulama yükleyince
 - İnternet: açtığın sayfalar, istersen Google Çeviri, ve seçtiğin arama motoru (değiştirmezsen DuckDuckGo). Android'in WebView'i adresleri Google Güvenli Tarama ile denetleyebilir
 - Radyo: liste `*.api.radio-browser.info` adresinden gelir, açtığın istasyonun dinlenme sayısı da oraya bildirilir. Ses doğrudan istasyondan gelir; bazı yayınlar şifresizdir. Şifresiz olan tek trafik budur.

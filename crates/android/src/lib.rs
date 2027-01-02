@@ -6,6 +6,7 @@
 mod activity;
 mod alarm;
 mod ffi;
+mod guard;
 mod host;
 mod jni;
 mod media;

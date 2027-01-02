@@ -8,6 +8,8 @@ pub enum Tex {
     Atlas,
     Icons(u8),
     Wall,
+    /// Kilit ekranının fotoğrafı
+    Lock,
     Photo(u8),
     /// Haber resimleri
     News(u8),

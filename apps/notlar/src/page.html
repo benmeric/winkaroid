@@ -52,7 +52,11 @@ svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;vertical
 var N=/*NOTE*/{title:'',html:'',color:0,paper:0,font:0,size:19,pin:0,home:0,folder:'',fresh:1,en:0,acc:'#1277a8'}/*END*/;
 var C=/*COLORS*/[['#000000','#ffffff'],['#ffffff','#1a1a1a'],['#fff3c4','#33290a']]/*END*/;
 var $=function(i){return document.getElementById(i)},D=$('doc'),T=$('title'),L=function(t,e){return N.en?e:t},timer=0,dirty=0,sel=null;
-function say(k,v){return prompt(k,v||'')}
+// Haberler sırada bekler; uygulama gelip alır. prompt yalnız 'gel al' demektir, yanıtsız kalsa da yazı kaybolmaz.
+var Q=[];function say(k,v){Q.push([k,String(v||'')]);try{prompt('karo','')}catch(e){}}
+function pull(){var q=Q;Q=[];return q}
+function now(){save();return pull()}
+function bye(){save();say('bye');return pull()}
 function el(t,h,f,c){var b=document.createElement(t);b.innerHTML=h;if(c)b.className=c;if(f)b.onclick=f;return b}
 function look(){var c=C[N.color]||C[0],s=document.documentElement.style,dark=c[1]=='#ffffff';
  s.setProperty('--bg',c[0]);s.setProperty('--ink',c[1]);s.setProperty('--size',N.size+'px');s.setProperty('--lh',Math.round(N.size*1.5)+'px');
@@ -61,8 +65,7 @@ function look(){var c=C[N.color]||C[0],s=document.documentElement.style,dark=c[1
 function words(){var t=D.innerText.trim(),n=t?t.split(/\s+/).length:0;$('count').textContent=n?n+' '+L('sözcük',n==1?'word':'words'):'';return t}
 function save(){clearTimeout(timer);if(!dirty)return;dirty=0;var t=words().replace(/[\n\t]+/g,'\n');var k=D.querySelectorAll('ul.ck>li'),d=D.querySelectorAll('ul.ck>li.on').length;
  say('save',[T.value.replace(/\n/g,' '),k.length?d+'/'+k.length:'',t.slice(0,400).replace(/\n/g,'\u2028')].join('\n')+'\n'+(D.textContent.trim()||D.querySelector('img,hr,li')?D.innerHTML.replace(/\n/g,' '):''))}
-function touch(){dirty=1;clearTimeout(timer);timer=setTimeout(save,900)}
-function flush(){save();say('bye')}
+function touch(){dirty=1;clearTimeout(timer);timer=setTimeout(save,500)}
 function cmd(c,v){D.focus();document.execCommand(c,false,v);state();touch()}
 function at(q){var n=getSelection().anchorNode;n=n&&(n.nodeType==1?n:n.parentElement);n=n&&n.closest(q);return n&&D.contains(n)?n:null}
 function block(t){cmd('formatBlock',at(t)?'DIV':t)}

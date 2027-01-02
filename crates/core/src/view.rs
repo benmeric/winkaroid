@@ -40,6 +40,10 @@ impl App {
 
 pub fn draw(a: &App, cv: &mut Canvas) {
     let t = a.theme();
+    // Kilitliyken arkası çizilmez: hem gizli kalır hem pil harcamaz.
+    if a.ring.is_none() && a.lock_covers() {
+        return a.draw_lock(cv);
+    }
     cv.rect(Rect::new(0.0, 0.0, a.w, a.h), t.bg);
     if a.settings_a < 0.999 {
         backdrop(a, cv, &t);
@@ -94,6 +98,9 @@ pub fn draw(a: &App, cv: &mut Canvas) {
     }
     if a.cfg.nav {
         nav_bar(a, cv, &t);
+    }
+    if a.locked() {
+        a.draw_lock(cv);
     }
     a.draw_ring(cv);
 }

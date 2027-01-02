@@ -96,7 +96,7 @@ impl App {
         let m = (epoch_ms + self.clock.offset as i64 * 1000).div_euclid(60_000).rem_euclid(1440);
         self.hhmm((m / 60) as u8, (m % 60) as u8)
     }
-    fn rand(&mut self, n: u32) -> i64 {
+    pub(crate) fn rand(&mut self, n: u32) -> i64 {
         self.seed ^= (self.clock.epoch_ms as u32).rotate_left(9) ^ (self.now * 1e6) as u32;
         self.seed |= 1;
         self.seed ^= self.seed << 13;
@@ -296,6 +296,8 @@ impl App {
                     self.actions.push(Action::HostAdd(p));
                 }
             }
+            Do::LockDetail(s) => self.lock_chosen(None, s),
+            Do::LockSlot(i, s) => self.lock_chosen(Some(i), s),
             Do::Show(id) => {
                 self.hidden.remove(&id);
                 self.save_apps();
@@ -513,6 +515,7 @@ impl App {
             }
             self.tend_hosts();
             self.tend_place(now);
+            self.tend_lock(now);
             self.tend_shop(now);
         }
         let want = self.cfg.ime == 1 && self.typing();
@@ -648,6 +651,7 @@ impl App {
                 let items = v.into_iter().map(|(n, a, b)| Item { label: n.clone(), app: None, on: false, act: Do::City(n, a, b) }).collect();
                 self.choose(&title, items);
             }
+            crate::lock::NET_LOCK => self.got_daily(body),
             NET_AI => self.got_answer(body),
             NET_QUAKE => self.got_quakes(body),
             crate::update::NET_UPDATE | crate::update::NET_FUND => self.got_update(tag, body),
@@ -983,6 +987,11 @@ impl App {
             Flag::Percent => &mut c.percent,
             Flag::Nav => &mut c.nav,
             Flag::Hour12 => &mut c.hour12,
+            Flag::LockOn => &mut c.lock_on,
+            Flag::LockMusic => &mut c.lock_music,
+            Flag::LockCam => &mut c.lock_cam,
+            Flag::LockTorch => &mut c.lock_torch,
+            Flag::UpdateNote => &mut c.update_note,
             Flag::AutoPlace => &mut c.auto_place,
             Flag::AutoApps => &mut c.auto_apps,
             Flag::Fahrenheit => &mut c.fahrenheit,
@@ -1059,6 +1068,9 @@ impl App {
             Pick::NavMark => &mut c.nav_mark,
             Pick::NavRight => &mut c.nav_right,
             Pick::NavSize => &mut c.nav_size,
+            Pick::LockSrc => &mut c.lock_src,
+            Pick::LockLook => &mut c.lock_look,
+            Pick::LockNews => &mut c.lock_news,
             Pick::ClockAt => &mut c.clock_at,
             Pick::NameSize => &mut c.name_size,
             Pick::Quake => &mut c.quake,
@@ -1258,6 +1270,11 @@ impl App {
                 self.rebuild();
             }
             Set::Role(k) => return self.choose_role(k),
+            Set::LockAndroid => return self.actions.push(Action::Open("android.app.action.SET_NEW_PASSWORD")),
+            Set::LockTry => return self.lock_demo(),
+            Set::LockPhotos => return self.actions.push(Action::LockPick),
+            Set::LockDetail => return self.lock_choose(None),
+            Set::LockSlot(i) => return self.lock_choose(Some(i as usize)),
             Set::Perm(b) => return self.actions.push(Action::Perm(b)),
             Set::City => return self.ask(Ask::City, String::new()),
             Set::Hidden => {

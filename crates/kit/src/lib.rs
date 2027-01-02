@@ -364,6 +364,10 @@ pub mod web {
     pub fn edit(html: &str) {
         cmd(17, html)
     }
+    /// Düzenleme sayfasında betiği işletir; sonucu (JSON) `Live::Page("", …)` ile gelir.
+    pub fn pull(js: &str) {
+        cmd(19, js)
+    }
     pub fn keys() {
         cmd(18, "")
     }
@@ -625,6 +629,7 @@ impl<A: App> Shell<A> {
                 let (a, b) = s.split_once('\n').unwrap_or((&s, ""));
                 return self.app.live(Live::Page(a.into(), b.into()));
             }
+            18 => return self.app.live(Live::Page(String::new(), s)),
             32 => {
                 let p: Vec<&str> = s.split(';').collect();
                 let at = |i: usize| p.get(i).and_then(|x| x.parse::<f64>().ok());
