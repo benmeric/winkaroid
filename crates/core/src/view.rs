@@ -95,6 +95,7 @@ pub fn draw(a: &App, cv: &mut Canvas) {
     if a.cfg.nav {
         nav_bar(a, cv, &t);
     }
+    a.draw_ring(cv);
 }
 
 // ---- arka planlar -----------------------------------------------------------
@@ -963,6 +964,57 @@ pub(crate) fn app_icon(a: &App, cv: &mut Canvas, id: &str, cx: f32, cy: f32, siz
     }
 }
 
+/// Mağaza uygulamasının canlı karosu: not, çalan radyo, o anki hava. Gösterecek bir şey yoksa `false`
+fn mini_face(a: &App, cv: &mut Canvas, r: Rect, x: &Tile, app: &str, key: &str, ink: Color) -> bool {
+    let s = a.s;
+    let k = (r.h / a.tile_wh(Size::Medium).1).min(1.0) * [1.0, 0.72, 0.6][a.cfg.grid.min(2) as usize];
+    let wide = r.w - 20.0 * s;
+    if !a.cfg.live && key.is_empty() {
+        return false;
+    }
+    if let Some(b) = a.board(app, key).filter(|_| app != "radyo") {
+        if let Some(c) = b.color {
+            let cut = 14.0 * s * [0.5, 1.0, 1.7][a.cfg.cut.min(2) as usize];
+            cv.tile(r, cut, c, None);
+        }
+        let ink = if b.color.is_some() { WHITE } else { ink };
+        let title = if x.name.is_empty() { &b.title } else { &x.name };
+        let z = 17.0 * s * k.max(0.8);
+        cv.text_fit(title, r.x + 11.0 * s, r.y + z * 1.45, Bold, z, ink, wide);
+        let z2 = 15.0 * s * k.max(0.8);
+        let top = r.y + z * 1.45 + z2 * 1.45;
+        let n = ((r.y + r.h - 6.0 * s - top) / (z2 * 1.28)).max(0.0) as usize + 1;
+        let (mut y, mut left) = (top, n.min(14));
+        for line in b.text.lines().filter(|l| !l.trim().is_empty()) {
+            if left == 0 {
+                break;
+            }
+            let used = cv.paragraph(line, r.x + 11.0 * s, y, Light, z2, ink.a(0.92), wide, left).max(1);
+            left = left.saturating_sub(used);
+            y += used as f32 * z2 * 1.28;
+        }
+        return true;
+    }
+    if app == "hava" {
+        let (Some(w), Some(c)) = (&a.weather, &a.city) else { return false };
+        let z = (r.h * 0.34).min(80.0 * s);
+        cv.icon(crate::widgets::weather_icon(w.code, w.day), r.x + r.w - z * 0.75, r.y + z * 0.72, z, ink);
+        cv.text(&crate::widgets::deg(a, w.temp), r.x + 11.0 * s, r.y + z * 1.05, Light, z * 1.05, ink);
+        let z = 15.0 * s * k.max(0.8);
+        cv.text_fit(crate::weather::describe(w.code), r.x + 11.0 * s, r.y + r.h - 12.0 * s - z * 1.35, Bold, z, ink, wide);
+        cv.text_fit(c.0.split(',').next().unwrap_or(""), r.x + 11.0 * s, r.y + r.h - 12.0 * s, Light, z, ink, wide);
+        return true;
+    }
+    if app == "radyo" && a.radio == 2 {
+        let z = 17.0 * s * k.max(0.8);
+        cv.icon(ic::RADIO, r.x + 24.0 * s, r.y + 26.0 * s, 26.0 * s, ink);
+        cv.text(l("çalıyor", "playing"), r.x + 44.0 * s, r.y + 31.0 * s, Light, z * 0.9, ink);
+        cv.paragraph(&a.station.1, r.x + 11.0 * s, r.y + 62.0 * s, Bold, z * 1.15, ink, wide, 3);
+        return true;
+    }
+    false
+}
+
 fn app_face(a: &App, cv: &mut Canvas, r: Rect, x: &Tile, id: &str, ink: Color, g: &Ground) {
     let size = x.size.class();
     let s = a.s;
@@ -984,7 +1036,13 @@ fn app_face(a: &App, cv: &mut Canvas, r: Rect, x: &Tile, id: &str, ink: Color, g
         cv.text_fit(label, r.x + r.h * 0.96, r.cy() + z * 0.36, face, z, ink, r.w - r.h - nw - 10.0 * s);
         return;
     }
-    match a.kind(id) {
+    let mini = crate::live::mini_id(id).or_else(|| crate::live::mini_id(a.real(id)));
+    if let (Some((app, key)), false) = (mini, small) {
+        if mini_face(a, cv, r, x, app, key, ink) {
+            return;
+        }
+    }
+    match if mini.is_some_and(|m| m.0 == "saat") { Kind::Clock } else { a.kind(id) } {
         Kind::Clock => {
             let time = a.hhmm(c.hour, c.min);
             let z = match size {

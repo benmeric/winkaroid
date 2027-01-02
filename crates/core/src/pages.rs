@@ -268,7 +268,7 @@ pub(crate) fn page_icon(p: Page) -> char {
 }
 
 /// Ayarlarda arama: (sayfa, Türkçe, İngilizce)
-const FIND: [(Page, &str, &str); 96] = [
+const FIND: [(Page, &str, &str); 98] = [
     (Page::Power, "Tasarruf modu, pil, şarj azalınca", "Battery saver, low battery"), (Page::Power, "RAM, işlemci ve pil ölçümü, hız testi", "RAM, CPU and battery test, speed"), (Page::Moves, "Hızlı düğmeler, eylem merkezi", "Quick actions, action center"),
     (Page::Look, "Renk düzeni, çok renkli kutular", "Colour scheme, multicolour tiles"), (Page::Look, "Benim temalarım, tema sakla", "My themes, save theme"), (Page::Look, "Renk geçişi", "Colour blend"), (Page::Back, "Fotoğrafı karart", "Dim photo"), (Page::Bars, "Orta tuş, sağ tuş, alt çubuk rengi", "Middle key, right key, bottom bar colour"), (Page::Bars, "Saatin yeri, tarih", "Clock position, date"), (Page::Layouts, "Yedek al, geri yükle", "Back up, restore"), (Page::Tiles, "Ad boyu", "Name size"),
     (Page::About, "Güncelleme, yeni sürüm", "Update, new version"), (Page::About, "Hakkında, GitHub, açık kaynak", "About, GitHub, open source"), (Page::About, "Bağış, kahve ısmarla", "Donate, buy a coffee"),
@@ -298,7 +298,7 @@ const FIND: [(Page, &str, &str); 96] = [
     (Page::Roles, "Telefon, galeri, tarayıcı uygulaması", "Phone, gallery, browser app"), (Page::Roles, "Varsayılan müzik ve harita", "Default music and maps"),
     (Page::Moves, "Aşağı çekme", "Pull down"), (Page::Moves, "Çift dokunma", "Double tap"), (Page::Moves, "Animasyon hızı", "Animation speed"), (Page::Moves, "Titreşim", "Vibration"),
     (Page::Typing, "Dil", "Language"), (Page::Typing, "Klavye: Gboard, SwiftKey", "Keyboard: Gboard, SwiftKey"),
-    (Page::System, "Bildirim izni", "Notification access"), (Page::System, "Varsayılan ana ekran", "Default home app"), (Page::System, "Sıfırla", "Reset"), (Page::System, "Uygulama bilgisi", "App info"),
+    (Page::System, "Bildirim izni", "Notification access"), (Page::System, "Uygulama izinleri: alarm, konum, üstte gösterme", "App permissions: alarm, location, overlay"), (Page::Weather, "Konumuma göre hava", "Weather by location"), (Page::System, "Varsayılan ana ekran", "Default home app"), (Page::System, "Sıfırla", "Reset"), (Page::System, "Uygulama bilgisi", "App info"),
     (Page::Net, "Veri kullanımını kısıtla", "Restrict data usage"), (Page::Weather, "Hava gelmiyor", "Weather missing"), (Page::Menu, "Alttan açılan menü", "Menu from the bottom"),
     (Page::Menu, "Sütun sayısı", "Columns"), (Page::Feed, "Kart biçimi: renkli, cam, düz", "Card style: colour, glass, plain"), (Page::Faces, "Büyük simgeli arka yüz", "Big icon back face"),
 ];
@@ -372,6 +372,9 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             }
             if !a.notif_access {
                 need.push((Page::System, l("Bildirim erişimi verilmemiş", "Notification access is off")));
+            }
+            if !a.shop.have.is_empty() && a.perms != 0 && a.perms & 7 != 7 {
+                need.push((Page::System, l("Alarm ve radyo için izin eksik", "Alarm and radio need permissions")));
             }
             if !a.is_default {
                 need.push((Page::System, l("WinKaroid varsayılan ana ekran değil", "WinKaroid is not the default home")));
@@ -620,7 +623,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
                 let id = format!("{ROLE}{}", r.1);
                 let app = a.app(a.real(&id));
                 let now = app.map_or(l("seçmek için dokun", "tap to choose").to_string(), |x| x.label.clone());
-                let own = if a.roles.contains_key(&k) || app.is_none() { now } else { format!("{now} · {}", l("telefonun varsayılanı", "phone default")) };
+                let own = if a.roles.get(&k).is_some_and(|x| x != "-") || app.is_none_or(|x| x.id.starts_with("karo:")) { now } else { format!("{now} · {}", l("telefonun varsayılanı", "phone default")) };
                 u.go(cv, r.0.glyph().unwrap_or(ic::PUBLIC), l(r.2, r.3), &own, Set::Role(k));
             }
         }
@@ -667,7 +670,8 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
         }
         Page::Weather => {
             let city = a.city.as_ref().map_or(l("şehir seç", "choose city").to_string(), |x| x.0.clone());
-            u.button(cv, &city, l("Konum izni istemez. Yalnız seçtiğin şehrin koordinatı Open-Meteo'ya (yanıt vermezse MET Norway'e) gönderilir.", "No location permission. Only the chosen city's coordinates are sent to Open-Meteo (or MET Norway if it does not answer)."), Set::City);
+            u.toggle(cv, l("Bulunduğum yere göre", "Use my location"), c.auto_place && a.can(crate::app::perm::PLACE), Flag::AutoPlace);
+            u.button(cv, &city, l("Başka şehir seçmek için dokun. Yalnız seçtiğin şehrin koordinatı Open-Meteo'ya (yanıt vermezse MET Norway'e) gönderilir.", "Tap to pick another city. Only the city's coordinates are sent to Open-Meteo (or MET Norway if it does not answer)."), Set::City);
             if a.city.is_some() {
                 let now = match (&a.weather, a.live.err.contains_key(&NET_WEATHER)) {
                     (Some(w), false) => format!("{} {}, {}", l("Şu an", "Now"), widgets::deg(a, w.temp), wx::describe(w.code)),
@@ -702,6 +706,7 @@ pub(crate) fn draw(a: &App, cv: &mut Canvas, t: &Theme) {
             u.toggle(cv, l("12 saat düzeni", "12-hour clock"), c.hour12, Flag::Hour12);
         }
         Page::System => {
+            permits(&mut u, cv);
             u.head(cv, l("Bildirim erişimi", "Notification access"));
             if a.notif_access {
                 u.button(cv, l("izin verildi", "allowed"), "", Set::Notifs);
@@ -1049,6 +1054,40 @@ impl App {
         };
         self.actions.push(Action::Open(go));
     }
+}
+
+/// Mağaza uygulamaları WinKaroid'in içinde çalıştığı için izinler bir kez, buradan verilir.
+fn permits(u: &mut Ui, cv: &mut Canvas) {
+    use crate::live::NEEDS;
+    let (a, t, s) = (u.a, u.t, u.s);
+    u.head(cv, l("Uygulama izinleri", "App permissions"));
+    u.text(cv, l("Alarm, radyo, hava ve fotoğraflar WinKaroid'in izinlerini kullanır; her birine ayrı ayrı izin vermen gerekmez.", "Alarm, radio, weather and photos use WinKaroid's permissions, so you grant each one only once."));
+    let left: Vec<_> = NEEDS.iter().filter(|n| !a.can(n.0)).collect();
+    // Android'in penceresiyle sorulanlar tek seferde, kalanlar sırayla açılır.
+    const TOGETHER: u32 = crate::app::perm::NOTIFY | crate::app::perm::PLACE | crate::app::perm::PHOTOS | crate::app::perm::CALENDAR;
+    if let Some(n) = left.first() {
+        let many = left.iter().filter(|n| n.0 & TOGETHER != 0).count() > 1;
+        let (name, bits) = if many { (l("hepsine izin ver", "allow all").to_string(), crate::app::perm::ALL) } else { (format!("{}: {}", l("sıradaki izin", "next"), l(n.2, n.3)), n.0) };
+        u.button(cv, &name, &format!("{} / {} {}", NEEDS.len() - left.len(), NEEDS.len(), l("izin verildi", "allowed")), Set::Perm(bits));
+    }
+    for n in &NEEDS {
+        let r = Rect::new(0.0, u.y, a.w, 56.0 * s);
+        u.y += r.h;
+        if r.y > a.h || r.y + r.h < 0.0 {
+            continue;
+        }
+        let on = a.can(n.0);
+        let hit = Hit::Set(Set::Perm(n.0));
+        pose(a, cv, r, hit);
+        cv.icon(n.1, u.m + 13.0 * s, r.cy(), 24.0 * s, if on { t.acc } else { t.fg });
+        let w = r.w - 2.0 * u.m - 80.0 * s;
+        cv.text_fit(l(n.2, n.3), u.m + 40.0 * s, r.y + 24.0 * s, Light, 18.0 * s, t.fg, w);
+        cv.text_fit(l(n.4, n.5), u.m + 40.0 * s, r.y + 44.0 * s, Light, 13.5 * s, t.dim, w);
+        cv.icon(if on { ic::CHECK } else { ic::CHEVRON_RIGHT }, r.w - u.m - 12.0 * s, r.cy(), 22.0 * s, if on { t.acc } else { t.dim });
+        cv.hit(r, hit);
+        cv.restore();
+    }
+    u.y += 10.0 * s;
 }
 
 /// Hakkında: sürüm, güncelleme, kaynak kodu ve destek

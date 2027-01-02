@@ -13,26 +13,43 @@ const FIND: u32 = 6;
 const AGAIN: u32 = 7;
 const SLEEP: u32 = 8;
 const LAND: u32 = 9;
+const ORDER: u32 = 18;
+const MORE: u32 = 19;
 const TAB: u32 = 10;
 const KIND: u32 = 20;
-const LAND_AT: u32 = 50;
+const LAND_AT: u32 = 100;
 const ROW: u32 = 1000;
+const PAST: u32 = 5000;
 const MAX_LIKES: usize = 60;
 /// Sırayla denenen sunucular
 const HOSTS: [&str; 3] = ["all.api.radio-browser.info", "de1.api.radio-browser.info", "fi1.api.radio-browser.info"];
 /// (etiket, tr, en)
-const KINDS: [(&str, &str, &str); 9] = [
-    ("", "çok dinlenen", "popular"), ("pop", "pop", "pop"), ("rock", "rock", "rock"), ("news", "haber", "news"), ("classical", "klasik", "classical"), ("jazz", "caz", "jazz"), ("folk", "halk", "folk"), ("dance", "dans", "dance"), ("80s", "80'ler", "80s"),
+const KINDS: [(&str, &str, &str); 20] = [
+    ("", "çok dinlenen", "popular"), ("pop", "pop", "pop"), ("rock", "rock", "rock"), ("news", "haber", "news"), ("talk", "sohbet", "talk"), ("sports", "spor", "sports"), ("classical", "klasik", "classical"), ("jazz", "caz", "jazz"), ("folk", "halk", "folk"),
+    ("dance", "dans", "dance"), ("electronic", "elektronik", "electronic"), ("hip hop", "hip hop", "hip hop"), ("metal", "metal", "metal"), ("chillout", "sakin", "chill"), ("lounge", "lounge", "lounge"), ("oldies", "nostalji", "oldies"), ("80s", "80'ler", "80s"), ("90s", "90'lar", "90s"), ("country", "country", "country"), ("latin", "latin", "latin"),
 ];
-const LANDS: [(&str, &str, &str); 16] = [
-    ("TR", "Türkiye", "Türkiye"), ("", "bütün dünya", "whole world"), ("US", "ABD", "USA"), ("GB", "Birleşik Krallık", "United Kingdom"), ("DE", "Almanya", "Germany"), ("FR", "Fransa", "France"), ("IT", "İtalya", "Italy"), ("ES", "İspanya", "Spain"),
-    ("NL", "Hollanda", "Netherlands"), ("GR", "Yunanistan", "Greece"), ("AZ", "Azerbaycan", "Azerbaijan"), ("RU", "Rusya", "Russia"), ("BR", "Brezilya", "Brazil"), ("IN", "Hindistan", "India"), ("JP", "Japonya", "Japan"), ("KR", "Güney Kore", "South Korea"),
+const LANDS: [(&str, &str, &str); 61] = [
+    ("", "Bütün dünya", "Whole world"), ("US", "ABD", "United States"), ("DE", "Almanya", "Germany"), ("AR", "Arjantin", "Argentina"), ("AL", "Arnavutluk", "Albania"), ("AU", "Avustralya", "Australia"), ("AT", "Avusturya", "Austria"), ("AZ", "Azerbaycan", "Azerbaijan"), ("BE", "Belçika", "Belgium"),
+    ("AE", "Birleşik Arap Emirlikleri", "United Arab Emirates"), ("GB", "Birleşik Krallık", "United Kingdom"), ("BA", "Bosna Hersek", "Bosnia"), ("BR", "Brezilya", "Brazil"), ("BG", "Bulgaristan", "Bulgaria"), ("CZ", "Çekya", "Czechia"), ("CN", "Çin", "China"), ("DK", "Danimarka", "Denmark"), ("ID", "Endonezya", "Indonesia"),
+    ("EE", "Estonya", "Estonia"), ("MA", "Fas", "Morocco"), ("PH", "Filipinler", "Philippines"), ("FI", "Finlandiya", "Finland"), ("FR", "Fransa", "France"), ("ZA", "Güney Afrika", "South Africa"), ("KR", "Güney Kore", "South Korea"), ("GE", "Gürcistan", "Georgia"), ("HR", "Hırvatistan", "Croatia"), ("IN", "Hindistan", "India"),
+    ("NL", "Hollanda", "Netherlands"), ("IE", "İrlanda", "Ireland"), ("ES", "İspanya", "Spain"), ("IL", "İsrail", "Israel"), ("SE", "İsveç", "Sweden"), ("CH", "İsviçre", "Switzerland"), ("IT", "İtalya", "Italy"), ("IS", "İzlanda", "Iceland"), ("JP", "Japonya", "Japan"), ("CA", "Kanada", "Canada"), ("KZ", "Kazakistan", "Kazakhstan"),
+    ("CY", "Kıbrıs", "Cyprus"), ("CO", "Kolombiya", "Colombia"), ("XK", "Kosova", "Kosovo"), ("LV", "Letonya", "Latvia"), ("LT", "Litvanya", "Lithuania"), ("HU", "Macaristan", "Hungary"), ("MK", "Kuzey Makedonya", "North Macedonia"), ("MX", "Meksika", "Mexico"), ("EG", "Mısır", "Egypt"), ("NO", "Norveç", "Norway"), ("UZ", "Özbekistan", "Uzbekistan"),
+    ("PK", "Pakistan", "Pakistan"), ("PL", "Polonya", "Poland"), ("PT", "Portekiz", "Portugal"), ("RO", "Romanya", "Romania"), ("RU", "Rusya", "Russia"), ("RS", "Sırbistan", "Serbia"), ("CL", "Şili", "Chile"), ("TR", "Türkiye", "Türkiye"), ("UA", "Ukrayna", "Ukraine"), ("NZ", "Yeni Zelanda", "New Zealand"), ("GR", "Yunanistan", "Greece"),
 ];
+const ORDERS: [(&str, &str, &str); 4] = [("clickcount", "çok dinlenen", "most played"), ("votes", "çok beğenilen", "most liked"), ("clicktrend", "yükselen", "trending"), ("bitrate", "ses kalitesi", "sound quality")];
+/// Bir seferde istenen istasyon
+const PAGE: usize = 100;
+/// Bulunulan ülke; bilinmiyorsa ya da listede yoksa bütün dünya
+fn here_land() -> usize {
+    country().and_then(|c| LANDS.iter().position(|l| l.0 == c)).unwrap_or(0)
+}
 #[derive(Clone, Default, PartialEq)]
 struct Station {
     id: String,
     name: String,
     url: String,
+    /// Açılmazsa denenecek ikinci adres
+    spare: String,
     note: String,
 }
 struct Radio {
@@ -44,6 +61,12 @@ struct Radio {
     on: Option<Station>,
     kind: usize,
     land: usize,
+    /// Ülkeyi kullanıcı seçti; seçmediyse bulunulan ülke
+    fixed: bool,
+    order: usize,
+    recent: Vec<Station>,
+    bad: Vec<String>,
+    full: bool,
     lands: bool,
     query: String,
     wait: bool,
@@ -55,6 +78,9 @@ struct Radio {
     dial: f32,
     grab: bool,
     dial_y: (f32, f32),
+    /// Sunucudan alınan satır sayısı (elenenlerle birlikte) ve eklenecek yer
+    seen: usize,
+    from: usize,
     /// Uyku zamanlayıcısı: kapanacağı an (ms)
     sleep: f64,
     side: wp::Swipe,
@@ -62,15 +88,16 @@ struct Radio {
 fn clean(s: &str, n: usize) -> String {
     s.replace(['\t', '\n', '\r'], " ").trim().chars().take(n).collect()
 }
-fn read(s: &str) -> Option<Vec<Station>> {
+/// İstasyonlar ve yanıttaki satır sayısı
+fn read(s: &str) -> Option<(Vec<Station>, usize)> {
     let j = Json::parse(s)?;
     let Json::List(v) = &j else { return None };
     let mut out: Vec<Station> = vec![];
     for x in v {
         let url = x.get("url_resolved").text();
         let name = clean(x.get("name").text(), 60);
-        // Şifresiz yayınlar Android'de açılmaz; aynı yayın bir kez görünür.
-        if name.is_empty() || !url.starts_with("https://") || out.iter().any(|o| o.url == url || o.name == name) {
+        // Aynı yayın bir kez görünür.
+        if name.is_empty() || !url.starts_with("http") || out.iter().any(|o| o.url == url || o.name == name) {
             continue;
         }
         let tags: Vec<&str> = x.get("tags").text().split(',').map(str::trim).filter(|t| !t.is_empty()).take(2).collect();
@@ -82,19 +109,20 @@ fn read(s: &str) -> Option<Vec<Station>> {
             note.push(format!("{b:.0} kbps"));
         }
         note.extend(tags.iter().map(|t| t.to_string()));
-        out.push(Station { id: clean(x.get("stationuuid").text(), 40), name, url: url.to_string(), note: clean(&note.join(" · "), 80) });
+        out.push(Station { id: clean(x.get("stationuuid").text(), 40), name, url: url.to_string(), spare: Some(x.get("url").text()).filter(|u| *u != url && u.starts_with("http")).unwrap_or("").into(), note: clean(&note.join(" · "), 80) });
     }
-    Some(out)
+    Some((out, v.len()))
 }
 fn code(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 impl Radio {
     fn save(&self) {
-        let f = |s: &Station| format!("{}\t{}\t{}\t{}", s.id, s.name, s.url.replace(['\t', '\n'], ""), s.note);
+        let f = |s: &Station| format!("{}\t{}\t{}\t{}\t{}", s.id, s.name, s.url.replace(['\t', '\n'], ""), s.note, s.spare.replace(['\t', '\n'], ""));
         store("sevilen", &self.likes.iter().map(f).collect::<Vec<_>>().join("\n"));
         store("son", &self.on.as_ref().map(f).unwrap_or_default());
-        store("ayar", &format!("{} {}", self.land, self.sleep));
+        store("gecmis", &self.recent.iter().map(f).collect::<Vec<_>>().join("\n"));
+        store("secim", &format!("{} {} {}", if self.fixed { LANDS[self.land].0 } else { "-" }, self.order, self.sleep));
     }
     fn liked(&self) -> bool {
         self.on.as_ref().is_some_and(|o| self.likes.iter().any(|l| l.url == o.url))
@@ -104,7 +132,10 @@ impl Radio {
         if self.likes.is_empty() || self.on.as_ref().is_some_and(|o| !self.likes.iter().any(|l| l.url == o.url) && self.list.iter().any(|l| l.url == o.url)) { &self.list } else { &self.likes }
     }
     fn play(&mut self, s: Station) {
-        radio(&s.url);
+        station(&format!("{}\n{}", s.url, s.spare), &s.name);
+        self.recent.retain(|x| x.url != s.url);
+        self.recent.insert(0, s.clone());
+        self.recent.truncate(20);
         self.state = 1;
         // Dinlenme sayısı topluluğa bildirilir; listeyi böyle sıralıyorlar.
         if !s.id.is_empty() && s.id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
@@ -117,9 +148,16 @@ impl Radio {
         self.save();
     }
     fn ask(&mut self) {
-        (self.wait, self.asked) = (true, true);
+        self.list.clear();
+        self.seen = 0;
+        self.more();
+    }
+    /// Listenin devamını ister.
+    fn more(&mut self) {
+        (self.wait, self.asked, self.full) = (true, true, false);
         self.err.clear();
-        let mut u = format!("https://{}/json/stations/search?hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=120", HOSTS[self.host]);
+        self.from = self.list.len();
+        let mut u = format!("https://{}/json/stations/search?hidebroken=true&order={}&reverse=true&limit={PAGE}&offset={}", HOSTS[self.host], ORDERS[self.order].0, self.seen);
         if !self.query.is_empty() {
             u += &format!("&name={}", code(&self.query));
         } else {
@@ -127,7 +165,7 @@ impl Radio {
                 u += &format!("&countrycode={}", LANDS[self.land].0);
             }
             if !KINDS[self.kind].0.is_empty() {
-                u += &format!("&tag={}", KINDS[self.kind].0);
+                u += &format!("&tag={}", code(KINDS[self.kind].0));
             }
         }
         fetch(1, &u);
@@ -247,7 +285,8 @@ impl Radio {
                 }
                 let on = self.on.as_ref().is_some_and(|o| o.url == s.url);
                 ui.fill(Rect::new(19.0, y + 8.0, 46.0, 46.0), if on { ui.accent } else { fade(ui.fg, 0.14) });
-                ui.icon(if on && self.state == 2 { "volume_up" } else { "radio" }, 42.0, y + 31.0, 25.0, if on { WHITE } else { ui.fg });
+                let bad = self.bad.contains(&s.url);
+                ui.icon(if bad { "close" } else if on && self.state == 2 { "volume_up" } else { "radio" }, 42.0, y + 31.0, 25.0, if on { WHITE } else if bad { ui.dim } else { ui.fg });
                 ui.text(&s.name, 78.0, y + 28.0, 20.0, false, if on { ui.accent } else { ui.fg }, ui.w - 96.0);
                 ui.text(&s.note, 78.0, y + 48.0, 13.5, false, ui.dim, ui.w - 96.0);
             }
@@ -263,10 +302,30 @@ impl Radio {
             &self.err
         } else if v.is_empty() {
             lang("Burada istasyon bulunamadı.", "No stations here.")
-        } else {
+        } else if self.full {
             "radio-browser.info"
+        } else {
+            ""
         };
         ui.para(t, 19.0, y + 24.0, 16.0, ui.dim, ui.w - 38.0, 3);
+        if !likes && !self.wait && !self.full && !v.is_empty() {
+            ui.button(Rect::new(19.0, y + 8.0, ui.w - 38.0, 44.0), lang("daha fazla", "show more"), MORE);
+        }
+        // Sevilenlerin altında son dinlenenler
+        if likes && !self.recent.is_empty() {
+            y += if v.is_empty() { 54.0 } else { 6.0 };
+            ui.text(lang("son dinlenenler", "recently played"), 19.0, y + 26.0, 17.0, true, ui.accent, ui.w - 38.0);
+            y += 38.0;
+            for (i, s) in self.recent.clone().iter().enumerate() {
+                let q = Rect::new(0.0, y, ui.w, 46.0);
+                if ui.hit(q, PAST + i as u32) {
+                    ui.fill(q, fade(ui.fg, 0.12));
+                }
+                ui.icon("radio", 34.0, y + 23.0, 20.0, ui.dim);
+                ui.text(&s.name, 58.0, y + 29.0, 18.0, false, ui.fg, ui.w - 76.0);
+                y += 46.0;
+            }
+        }
         self.scroll.max = (y + 60.0 + self.scroll.y - r.y - r.h).max(0.0);
         ui.unclip();
     }
@@ -275,16 +334,18 @@ impl App for Radio {
     fn new() -> Radio {
         let one = |l: &str| {
             let p: Vec<&str> = l.split('\t').collect();
-            (p.len() == 4 && p[2].starts_with("https://")).then(|| Station { id: p[0].into(), name: p[1].into(), url: p[2].into(), note: p[3].into() })
+            (p.len() >= 4 && p[2].starts_with("http")).then(|| Station { id: p[0].into(), name: p[1].into(), url: p[2].into(), note: p[3].into(), spare: p.get(4).unwrap_or(&"").to_string() })
         };
         let likes: Vec<Station> = load("sevilen").unwrap_or_default().lines().filter_map(one).take(MAX_LIKES).collect();
         let on = load("son").and_then(|s| one(&s));
-        let a = load("ayar").unwrap_or_default();
-        let land = a.split(' ').next().and_then(|x| x.parse::<usize>().ok()).filter(|l| *l < LANDS.len()).unwrap_or(if lang("t", "e") == "t" { 0 } else { 1 });
+        let recent: Vec<Station> = load("gecmis").unwrap_or_default().lines().filter_map(one).take(20).collect();
+        let a = load("secim").unwrap_or_default();
+        let a: Vec<&str> = a.split(' ').collect();
+        let chosen = a.first().filter(|c| !c.is_empty()).and_then(|c| LANDS.iter().position(|l| l.0 == *c)).or_else(|| (a.len() == 3 && a[0].is_empty()).then_some(0));
         let state = radio_state();
         let mut r = Radio {
-            tab: if on.is_some() { 0 } else { 2 }, bar: Bar::default(), scroll: Scroll::default(), likes, list: vec![], on, kind: 0, land, lands: false, query: String::new(), wait: false, err: String::new(), asked: false, host: 0, state, dial: 0.0, grab: false,
-            dial_y: (0.0, 0.0), sleep: a.split(' ').nth(1).and_then(|x| x.parse().ok()).filter(|_| state > 0).unwrap_or(0.0), side: wp::Swipe::default(),
+            tab: if on.is_some() { 0 } else { 2 }, bar: Bar::default(), scroll: Scroll::default(), likes, list: vec![], on, kind: 0, land: chosen.unwrap_or_else(here_land), fixed: chosen.is_some(), order: a.get(1).and_then(|x| x.parse().ok()).filter(|o| *o < ORDERS.len()).unwrap_or(0), recent, bad: vec![], full: false, seen: 0, from: 0, lands: false, query: String::new(), wait: false, err: String::new(), asked: false, host: 0, state, dial: 0.0, grab: false,
+            dial_y: (0.0, 0.0), sleep: a.get(2).and_then(|x| x.parse().ok()).filter(|_| state > 0).unwrap_or(0.0), side: wp::Swipe::default(),
         };
         if let Some(i) = r.band().iter().position(|b| r.on.as_ref().is_some_and(|o| o.url == b.url)) {
             r.dial = i as f32;
@@ -314,6 +375,9 @@ impl App for Radio {
                     ui.fill(q, fade(ui.fg, 0.12));
                 }
                 ui.text(lang(l.1, l.2), 19.0, q.y + 34.0, 24.0, false, if i == self.land { ui.accent } else { ui.fg }, ui.w - 38.0);
+                if i > 0 && i == here_land() {
+                    ui.icon("public", ui.w - 32.0, q.y + 26.0, 20.0, ui.dim);
+                }
             }
             self.scroll.max = (LANDS.len() as f32 * 52.0 - r.h).max(0.0);
             ui.unclip();
@@ -331,8 +395,9 @@ impl App for Radio {
             _ => self.stations(ui, r, false),
         }
         let land = lang(LANDS[self.land].1, LANDS[self.land].2);
+        let order = lang(ORDERS[self.order].1, ORDERS[self.order].2);
         let nap = if self.sleep > 0.0 { lang("açık", "on") } else { lang("kapalı", "off") };
-        let low = self.bar.draw(ui, &[(lang("ülke", "country"), land, LAND), (lang("30 dakika sonra sustur", "stop in 30 minutes"), nap, SLEEP), (lang("listeyi yenile", "refresh list"), "", AGAIN)], DOTS);
+        let low = self.bar.draw(ui, &[(lang("ülke", "country"), land, LAND), (lang("sıralama", "order"), order, ORDER), (lang("30 dakika sonra sustur", "stop in 30 minutes"), nap, SLEEP), (lang("listeyi yenile", "refresh list"), "", AGAIN)], DOTS);
         let liked = self.liked();
         let x = ui.w / 2.0 - 34.0;
         if liked {
@@ -415,6 +480,21 @@ impl App for Radio {
                 self.lands = true;
                 self.scroll.top();
             }
+            MORE => self.more(),
+            ORDER => {
+                self.order = (self.order + 1) % ORDERS.len();
+                self.tab = 2;
+                self.scroll.top();
+                self.ask();
+                self.save();
+            }
+            PAST.. => {
+                if let Some(s) = self.recent.get((id - PAST) as usize).cloned() {
+                    self.play(s);
+                    self.tab = 0;
+                    self.scroll.top();
+                }
+            }
             ROW.. => {
                 let v = if self.tab == 1 { &self.likes } else { &self.list };
                 if let Some(s) = v.get((id - ROW) as usize).cloned() {
@@ -424,6 +504,7 @@ impl App for Radio {
                 }
             }
             LAND_AT.. => {
+                self.fixed = true;
                 (self.land, self.lands, self.tab) = (((id - LAND_AT) as usize).min(LANDS.len() - 1), false, 2);
                 self.query.clear();
                 self.scroll.top();
@@ -451,17 +532,32 @@ impl App for Radio {
     }
     fn radio(&mut self, n: u32) {
         self.state = n;
+        if let (3, Some(o)) = (n, &self.on) {
+            self.bad.push(o.url.clone());
+        } else if let (2, Some(o)) = (n, &self.on) {
+            self.bad.retain(|b| *b != o.url);
+        }
     }
     fn got(&mut self, id: u32, r: Result<String, String>) {
         if id != 1 {
             return;
         }
         match r.map(|s| read(&s)) {
-            Ok(Some(v)) => (self.list, self.wait) = (v, false),
+            Ok(Some((v, n))) => {
+                self.wait = false;
+                self.seen += n;
+                self.full = n < PAGE || self.list.len() > 900;
+                self.list.truncate(self.from);
+                for x in v {
+                    if !self.list.iter().any(|o| o.url == x.url || o.name == x.name) {
+                        self.list.push(x);
+                    }
+                }
+            }
             // Sunucu yanıt vermezse sıradaki denenir.
             _ if self.host + 1 < HOSTS.len() => {
                 self.host += 1;
-                self.ask();
+                self.more();
             }
             Err(e) if !e.is_empty() => (self.err, self.wait, self.host) = (e, false, 0),
             _ => (self.err, self.wait, self.host) = (lang("Liste alınamadı.", "Could not get the list.").into(), false, 0),
@@ -485,8 +581,9 @@ mod tests {
     #[test]
     fn list() {
         let s = r#"[{"stationuuid":"01-ab","name":" A\tB ","url_resolved":"https://x/1","tags":"pop, rock,jazz","countrycode":"TR","bitrate":128},{"name":"http","url_resolved":"http://x"},{"name":"A B","url_resolved":"https://x/2"},{"name":"","url_resolved":"https://y"}]"#;
-        let v = read(s).unwrap();
-        assert_eq!((v.len(), v[0].name.as_str(), v[0].note.as_str()), (1, "A B", "TR · 128 kbps · pop · rock"));
+        let (v, n) = read(s).unwrap();
+        assert_eq!((n, v.len(), v[0].name.as_str(), v[0].note.as_str(), v[1].url.as_str()), (4, 2, "A B", "TR · 128 kbps · pop · rock", "http://x"));
+        assert!(LANDS.iter().enumerate().all(|(i, l)| LANDS[i + 1..].iter().all(|m| m.0 != l.0)));
         assert!(read("{}").is_none() && read("<html>").is_none());
     }
 }

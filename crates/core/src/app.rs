@@ -227,6 +227,16 @@ pub enum Event {
     Defaults(Vec<(usize, String)>),
     /// Mağaza uygulamasının web sayfasından haber
     Web(crate::mini::WebNews),
+    /// Verilmiş izinler (perm::* bitleri)
+    Perms(u32),
+    /// Bulunulan ülke (iki harf)
+    Country(String),
+    /// Konum: (yer adı, enlem, boylam); 0: izin yok, 1: telefonun konumu kapalı
+    Place(Result<(String, f64, f64), u8>),
+    /// Alarm sesi seçildi: (adres, ad)
+    Tone(String, String),
+    /// Alarm çalıyor ya da sustu
+    Ring(Option<crate::alarms::Ring>),
     /// Yayın: 0 durdu, 1 bağlanıyor, 2 çalıyor, 3 açılamadı
     Radio(u32),
     /// Mağaza uygulamasının istediği resim: (yer, resim kimliği)
@@ -243,8 +253,16 @@ pub enum Action {
     Save(&'static str, String),
     Web(crate::mini::WebCmd),
     Media(crate::mini::MediaCmd),
-    /// İnternet yayınını çal; boş: durdur
-    Radio(String),
+    /// İnternet yayınını çal: (satır satır adresler, istasyon adı); boş: durdur
+    Radio(String, String),
+    /// WinKaroid'in kendi alarmlarının listesi
+    Alarms(String),
+    /// Çalan alarmı kapat ya da ertele
+    RingEnd(bool),
+    PickTone(String),
+    /// Android'den izin iste (perm::* bitleri)
+    Perm(u32),
+    Locate,
     /// Telefonun saat uygulamasına alarm ya da geri sayım kurar
     Alarm(crate::mini::Alarm),
     /// Yazıyı Android'in paylaşma penceresine verir
@@ -300,6 +318,19 @@ pub enum Action {
     Bars { dark: bool, status: bool, nav: bool },
 }
 
+/// Mağaza uygulamalarının da yararlandığı izinler
+pub mod perm {
+    pub const NOTIFY: u32 = 1;
+    pub const OVERLAY: u32 = 2;
+    pub const EXACT: u32 = 4;
+    pub const PLACE: u32 = 8;
+    pub const PHOTOS: u32 = 16;
+    pub const CALENDAR: u32 = 32;
+    pub const AWAKE: u32 = 64;
+    pub const FULL: u32 = 128;
+    pub const ALL: u32 = 255;
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Key {
     Ch(char),
@@ -315,7 +346,7 @@ pub enum Key {
 pub enum Flag {
     Dark, Daily, Labels, Bold, Outline, Mono, Live, Photos, Calendar, Haptic, Status, Percent, Nav, Hour12, Fahrenheit,
     Pack, Glyphs, BackNotif, BackUsage, BackInfo, Badge, ShowSignal, ShowClock, ShowBattery, Feed, NewsImages,
-    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Blend, ShowDate, Eco, EcoSys, EcoPlain, Strip, Folders, Topics, FeedTitle,
+    BackBig, Wave, Mosaic, Saver, FxFront, Ends, Updates, Blend, ShowDate, Eco, EcoSys, EcoPlain, Strip, Folders, Topics, FeedTitle, AutoPlace, AutoApps,
 }
 /// Seçenekli ayarlar
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -397,6 +428,7 @@ pub enum Set {
     Layout(u8),
     Undo,
     Role(usize),
+    Perm(u32),
     City,
     Hidden,
     CardOn(usize),
@@ -782,6 +814,18 @@ pub struct App {
     /// Boş yer bekleyen istekler: (uygulama, kimlik, adres)
     pub(crate) mini_wait: Vec<(String, u32, String)>,
     pub radio: u32,
+    /// Son istasyon: (adresler, ad)
+    pub(crate) station: (String, String),
+    pub boards: HashMap<String, crate::live::Board>,
+    pub perms: u32,
+    pub country: String,
+    pub(crate) place_at: i64,
+    /// `city` bulunulan yerden geldi
+    pub(crate) placed: bool,
+    pub(crate) place_asked: bool,
+    pub(crate) place_wait: bool,
+    pub ring: Option<crate::alarms::Ring>,
+    pub(crate) ring_down: Option<usize>,
     /// Parmak mağaza uygulamasının üstünde
     pub(crate) mini_down: bool,
     pub(crate) shop_tile: bool,
@@ -950,7 +994,7 @@ impl App {
         let tiles = read("duzen").and_then(|l| grid::load(&l, &mut uid, cfg.cols()));
         let usage = read("kullanim").unwrap_or_default();
         let mut app = App {
-            shop: Default::default(), mini: Default::default(), web_at: None, web_left: false, mini_net: Default::default(), mini_wait: vec![], radio: 0, mini_down: false, shop_tile: read("magaza-karo").is_some(),
+            shop: Default::default(), mini: Default::default(), web_at: None, web_left: false, mini_net: Default::default(), mini_wait: vec![], radio: 0, station: Default::default(), boards: HashMap::new(), perms: 0, country: String::new(), place_at: 0, placed: false, place_asked: false, place_wait: false, ring: None, ring_down: None, mini_down: false, shop_tile: read("magaza-karo").is_some(),
             w: 1080.0, h: 2340.0, s: 2.75, top: 80.0, bottom: 0.0, inset: 0.0, density: 2.75,
             phone: Phone::default(), usage: load_usage(&usage), system_en: false,
             acc: cfg.accent(0), acc_from: cfg.accent(0), acc_to: cfg.accent(0), acc_t: 1.0, drift: 20.0, drift_v: 0.0, taps: vec![], touched: 0.0,
@@ -1478,6 +1522,17 @@ impl App {
             }
             Event::Touch { kind, x, y, t } => self.touch(kind, x, y, t),
             Event::Back => self.back(),
+            Event::Perms(v) => self.got_perms(v),
+            Event::Country(c) => self.got_country(c),
+            Event::Place(r) => self.got_place(r),
+            Event::Tone(u, n) => {
+                self.mini_tell(33, 0, format!("{u}\n{n}"));
+                self.mini_out();
+            }
+            Event::Ring(r) => {
+                (self.ring, self.ring_down) = (r, None);
+                self.mini_tell(34, self.ring.is_some() as u32, String::new());
+            }
             Event::Radio(n) => {
                 self.radio = n;
                 self.mini_tell(31, n, String::new());
@@ -1647,6 +1702,10 @@ impl App {
     }
 
     pub fn back(&mut self) {
+        // Çalan alarm geri tuşuyla kaçırılmaz.
+        if self.ring.is_some() {
+            return;
+        }
         if self.input.is_some() {
             self.input = None;
         } else if self.menu.is_some() {
@@ -1721,8 +1780,8 @@ impl App {
         if id == crate::mini::SHOP {
             return self.open_shop();
         }
-        if let Some(x) = id.strip_prefix(crate::mini::MINI) {
-            return self.open_mini(&x.to_string());
+        if let Some((x, key)) = crate::live::mini_id(id) {
+            return self.open_mini_at(&x.to_string(), &key.to_string());
         }
         if let (Some(k), true) = (role(id), self.real(id) == id) {
             // Bu iş için henüz uygulama yok: kullanıcı seçsin.
@@ -1757,6 +1816,9 @@ impl App {
 
     fn touch(&mut self, kind: Touch, x: f32, y: f32, t: f64) {
         self.touched = self.now;
+        if self.ring.is_some() {
+            return self.ring_touch(kind, x, y);
+        }
         if kind == Touch::Down {
             self.lab_stop();
             if self.cfg.tap_fx > 0 && !self.typing() {
@@ -2253,8 +2315,8 @@ impl App {
                         self.rebuild();
                     }
                     MenuAct::Info | MenuAct::Uninstall if id.starts_with("karo:") => {
-                        match id.strip_prefix(crate::mini::MINI) {
-                            Some(x) => {
+                        match crate::live::mini_id(&id) {
+                            Some((x, _)) => {
                                 self.shop.pick = x.into();
                                 self.open(Page::Goods);
                             }
@@ -2755,7 +2817,7 @@ impl App {
         self.set.max = (cv.extent - self.h).max(0.0);
         self.feed.max = (cv.extent2 - self.h).max(0.0);
         self.hits.clone_from(&cv.hits);
-        let moving = self.mini_out() || moving;
+        let moving = self.mini_out() || moving || self.ring.is_some();
         self.clock = clock;
         if let Some(c) = own {
             self.cfg = c;

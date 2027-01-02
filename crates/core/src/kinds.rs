@@ -23,6 +23,7 @@ pub enum Kind {
     Mail,
     Maps,
     Store,
+    Weather,
     Karo,
 }
 
@@ -30,7 +31,7 @@ pub const KARO_ID: &str = "karo:settings";
 
 /// Kullanıcının hangi uygulamayla açılacağını seçtiği işler. Kutucuk kimliği "karo:r:<anahtar>".
 pub const ROLE: &str = "karo:r:";
-pub const ROLES: [(Kind, &str, &str, &str); 14] = [
+pub const ROLES: [(Kind, &str, &str, &str); 16] = [
     (Kind::Phone, "telefon", "Telefon", "Phone"),
     (Kind::Sms, "mesaj", "Mesajlar", "Messages"),
     (Kind::Contacts, "kisiler", "Kişiler", "Contacts"),
@@ -45,6 +46,9 @@ pub const ROLES: [(Kind, &str, &str, &str); 14] = [
     (Kind::Files, "dosya", "Dosyalar", "Files"),
     (Kind::Notes, "not", "Notlar", "Notes"),
     (Kind::Calc, "hesap", "Hesap makinesi", "Calculator"),
+    // Android katmanı sırayı kullanır; yenileri sona eklenir.
+    (Kind::Weather, "hava", "Hava durumu", "Weather"),
+    (Kind::Radio, "radyo", "Radyo", "Radio"),
 ];
 pub fn role(id: &str) -> Option<usize> {
     let k = id.strip_prefix(ROLE)?;
@@ -83,6 +87,7 @@ pub fn classify(id: &str) -> Kind {
         "com.miui.calculator" | "com.google.android.calculator" | "com.android.calculator2" => Calc,
         "com.mi.android.globalFileexplorer" | "com.android.fileexplorer" | "com.google.android.apps.nbu.files"
         | "com.google.android.documentsui" | "com.android.documentsui" => Files,
+        "com.miui.weather2" | "org.lineageos.weather" | "com.google.android.apps.weather" | "com.sec.android.daemonapp" | "org.breezyweather" => Weather,
         "com.miui.notes" => Notes,
         "com.android.soundrecorder" | "org.lineageos.recorder" => Recorder,
         "com.miui.fm" | "com.android.fmradio" | "com.caf.fmradio" => Radio,
@@ -116,6 +121,7 @@ impl Kind {
             Security => i::SECURITY,
             Music => i::MUSIC_NOTE,
             Mail => i::MAIL,
+            Weather => i::PARTLY_CLOUDY_DAY,
             Karo => i::PALETTE,
             // Mağaza ve harita gibi markalı uygulamalar kendi simgesiyle gösterilir.
             Maps | Store | Other => return None,

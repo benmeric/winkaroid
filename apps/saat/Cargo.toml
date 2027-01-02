@@ -11,3 +11,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 karo-kit = { path = "../../crates/kit" }
+
+[dev-dependencies]
+karo-core = { path = "../../crates/core" }

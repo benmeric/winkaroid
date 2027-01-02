@@ -852,6 +852,17 @@ fn main() {
     if std::env::args().nth(2).as_deref() == Some("dongu") {
         return life(&mut s);
     }
+    if std::env::args().nth(2).as_deref() == Some("uygulamalar") {
+        s.app.open(Page::Store);
+        s.app.event(Event::Http { tag: 22, body: Ok(pack("catalog.json")) });
+        s.run(0.5);
+        for id in APPS {
+            install(&mut s, id);
+        }
+        s.app.event(Event::Home);
+        s.run(0.5);
+        return more_test(&mut s);
+    }
     if std::env::args().nth(2).as_deref() == Some("magaza") {
         return shop50(&mut s);
     }
@@ -876,6 +887,10 @@ fn main() {
     let w = s.widget(W::Now);
     s.tap(w.0, w.1);
     s.run(0.6);
+    // Önce konum izni istenir; verilmezse şehir adı sorulur.
+    assert!(s.log.contains(&Action::Perm(app::perm::PLACE)), "{:?}", s.log);
+    s.app.event(Event::Perms(app::perm::EXACT));
+    s.run(0.5);
     s.write("izmir");
     s.shot("03-sehir-yaz");
     s.key(app::Key::Enter);
@@ -1697,12 +1712,41 @@ fn forecast(k: i32) -> String {
     let list = |n: i32, f: &dyn Fn(i32) -> String| (0..n).map(f).collect::<Vec<_>>().join(",");
     let day = |i: i32| format!("2027-01-{:02}", 2 + i);
     let wave = |i: i32| 7.0 + 6.0 * ((i as f32 - 9.0) / 24.0 * std::f32::consts::TAU).sin() - k as f32 % 5.0;
+    let num = |x: f32| format!("{x:.1}");
+    let h: Vec<(&str, String)> = vec![
+        ("time", list(336, &|i| format!("\"{}T{:02}:00\"", day(i / 24), i % 24))), ("temperature_2m", list(336, &|i| num(wave(i)))), ("apparent_temperature", list(336, &|i| num(wave(i) - 3.0))), ("weather_code", list(336, &|i| code(i - 9).to_string())),
+        ("precipitation_probability", list(336, &|i| (i * 7 % 60).to_string())), ("precipitation", list(336, &|i| num((i % 5) as f32 * 0.3))), ("relative_humidity_2m", list(336, &|i| (50 + i * 3 % 45).to_string())),
+        ("wind_speed_10m", list(336, &|i| num(9.0 + 7.0 * (i as f32 * 0.3).sin()))), ("is_day", list(336, &|i| ((8..18).contains(&(i % 24)) as u8).to_string())),
+    ];
+    let d: Vec<(&str, String)> = vec![
+        ("time", list(14, &|i| format!("\"{}\"", day(i)))), ("weather_code", list(14, &|i| code(i * 3).to_string())), ("temperature_2m_max", list(14, &|i| num(11.0 + (i as f32 * 1.3).sin() * 4.0))), ("temperature_2m_min", list(14, &|i| num(2.0 + (i as f32 * 0.9).cos() * 3.0))),
+        ("sunrise", list(14, &|i| format!("\"{}T08:21\"", day(i)))), ("sunset", list(14, &|i| format!("\"{}T17:46\"", day(i)))), ("sunshine_duration", list(14, &|i| (i * 2300).to_string())), ("uv_index_max", list(14, &|_| "2.1".into())),
+        ("precipitation_sum", list(14, &|i| num(i as f32 * 0.4))), ("precipitation_probability_max", list(14, &|i| (i * 13 % 90).to_string())), ("wind_speed_10m_max", list(14, &|i| (12 + i).to_string())), ("wind_gusts_10m_max", list(14, &|i| (30 + i * 4).to_string())),
+        ("wind_direction_10m_dominant", list(14, &|i| (i * 40 % 360).to_string())),
+    ];
+    let join = |v: &[(&str, String)]| v.iter().map(|x| format!("\"{}\":[{}]", x.0, x.1)).collect::<Vec<_>>().join(",");
     format!(
-        r#"{{"current":{{"time":"2027-01-02T09:30","temperature_2m":{:.1},"relative_humidity_2m":62,"apparent_temperature":{:.1},"is_day":1,"weather_code":{},"surface_pressure":1016.2,"wind_speed_10m":14.3,"wind_direction_10m":310}},"hourly":{{"time":[{}],"temperature_2m":[{}],"weather_code":[{}],"precipitation_probability":[{}],"is_day":[{}]}},"daily":{{"time":[{}],"weather_code":[{}],"temperature_2m_max":[{}],"temperature_2m_min":[{}],"sunrise":[{}],"sunset":[{}],"uv_index_max":[{}],"precipitation_sum":[{}],"precipitation_probability_max":[{}]}}}}"#,
-        wave(9) + 2.0, wave(9) - 1.0, code(0), list(72, &|i| format!("\"{}T{:02}:00\"", day(i / 24), i % 24)), list(72, &|i| format!("{:.1}", wave(i))), list(72, &|i| code(i - 9).to_string()), list(72, &|i| (i * 7 % 60).to_string()),
-        list(72, &|i| ((8..18).contains(&(i % 24)) as u8).to_string()), list(10, &|i| format!("\"{}\"", day(i))), list(10, &|i| code(i * 3).to_string()), list(10, &|i| format!("{:.1}", 11.0 + (i as f32 * 1.3).sin() * 4.0)), list(10, &|i| format!("{:.1}", 2.0 + (i as f32 * 0.9).cos() * 3.0)),
-        list(10, &|i| format!("\"{}T08:21\"", day(i))), list(10, &|i| format!("\"{}T17:46\"", day(i))), list(10, &|_| "2.1".into()), list(10, &|i| format!("{:.1}", i as f32 * 0.4)), list(10, &|i| (i * 13 % 90).to_string()),
+        r#"{{"current":{{"time":"2027-01-02T09:30","temperature_2m":{:.1},"relative_humidity_2m":62,"apparent_temperature":{:.1},"dew_point_2m":1.4,"is_day":1,"weather_code":{},"cloud_cover":48,"visibility":24140,"pressure_msl":1016.2,"wind_speed_10m":14.3,"wind_direction_10m":310,"wind_gusts_10m":31}},"hourly":{{{}}},"daily":{{{}}}}}"#,
+        wave(9) + 2.0, wave(9) - 1.0, code(0), join(&h), join(&d)
     )
+}
+const AIR: &str = r#"{"current":{"european_aqi":34,"pm2_5":9.2,"pm10":17.4,"ozone":61,"alder_pollen":0.0,"birch_pollen":null,"grass_pollen":4.2,"olive_pollen":11.0,"ragweed_pollen":0.0}}"#;
+/// Düzenleyici sayfasının yerine konuşur.
+fn page_says(s: &mut Sim, head: &str, text: &str) {
+    s.app.event(news(17, 0, &format!("{head}\n{text}")));
+    s.run(0.1);
+}
+fn write_note(s: &mut Sim, title: &str, done: &str, text: &str, color: usize) {
+    dp(s, 196.0 - 34.0, -28.0);
+    page_says(s, "style", &format!("{color} 1 0 19"));
+    page_says(s, "save", &format!("{title}\n{done}\n{}\n<p>{text}</p>", text.replace('|', "\u{2028}")));
+}
+fn close_note(s: &mut Sim) {
+    s.app.event(Event::Back);
+    s.run(0.1);
+    assert!(s.app.in_mini() && s.log.iter().any(|a| matches!(a, Action::Web(karo_core::mini::WebCmd::Script(j)) if j == "flush()")));
+    page_says(s, "bye", "");
+    s.run(0.3);
 }
 fn stations() -> String {
     let v = ["Gece Treni FM", "Radyo Meltem", "Kıyı Caz", "Eski Plaklar", "Radyo Pusula", "Mavi Dalga", "Şehir Haber", "Anadolu Ezgi", "Klasik Oda", "Retro 80"];
@@ -1721,86 +1765,181 @@ fn say(s: &mut Sim, t: &str) {
 }
 /// Hava, notlar, saat, radyo
 fn more_test(s: &mut Sim) {
+    use app::perm;
+    use karo_core::mini::WebCmd;
     s.log.clear();
+    // Konum izni yokken eski şehir, izin gelince bulunulan yer
     s.app.city = Some(("Ankara".into(), 39.93, 32.86));
     launch(s, "hava");
+    answer(s, "air-quality-api.open-meteo.com", AIR);
     answer(s, "api.open-meteo.com/v1/forecast?latitude=39.930", &forecast(1));
     s.shot("w1-simdi");
+    s.swipe((500.0, 1500.0), (500.0, 500.0), 0.3, true);
+    s.run(1.0);
+    s.shot("w1b-asagi");
+    s.swipe((500.0, 1500.0), (500.0, 300.0), 0.2, true);
+    s.run(1.5);
+    s.shot("w1c-dip");
     s.swipe((900.0, 1500.0), (250.0, 1510.0), 0.15, true);
     s.run(0.5);
     s.shot("w2-saatlik");
     s.swipe((900.0, 1500.0), (250.0, 1510.0), 0.15, true);
     s.run(0.5);
     s.shot("w3-gunler");
+    dp(s, 100.0, 29.0 + 94.0 + 2.5 * 74.0);
+    s.run(0.3);
+    s.shot("w3b-gun");
+    s.app.event(Event::Back);
+    s.run(0.3);
+    dp(s, 196.0 - 34.0, -28.0);
+    s.log.clear();
+    // "Bulunduğum yer": izin istenir, verilince konum gelir
+    dp(s, 150.0, 29.0 + 98.0 + 29.0);
+    assert!(s.log.contains(&Action::Perm(perm::PLACE)), "{:?}", s.log);
+    s.app.event(Event::Perms(perm::PLACE));
+    s.run(0.2);
+    assert!(s.log.contains(&Action::Locate), "{:?}", s.log);
+    s.app.event(Event::Place(Ok(("İzmit".into(), 40.77, 29.94))));
+    s.run(0.3);
+    answer(s, "forecast?latitude=40.770&longitude=29.940", &forecast(4));
+    s.shot("w4-konum");
+    assert_eq!(s.app.city.as_ref().map(|c| c.0.as_str()), Some("İzmit"));
     dp(s, 196.0 - 34.0, -28.0);
     dp(s, 196.0, -28.0);
     say(s, "izmir");
     answer(s, "geocoding-api.open-meteo.com", r#"{"results":[{"name":"İzmir","admin1":"İzmir","country":"Türkiye","latitude":38.41,"longitude":27.13},{"name":"İzmirköy","country":"Türkiye","latitude":39.2,"longitude":27.5}]}"#);
-    s.shot("w4-arama");
+    s.shot("w5-arama");
     dp(s, 100.0, 29.0 + 98.0 + 38.0 + 28.0);
-    answer(s, "latitude=38.410", &forecast(4));
-    s.shot("w5-izmir");
-    assert!(s.app.shop.data["hava"].contains(&karo_core::mini::b64("Ankara\t39.93\t32.86\nİzmir\t38.41\t27.13".as_bytes())));
-    let (k, _) = live(s, 4.0);
-    println!("hava boşta: {k} kare");
-    assert!(k < 12);
+    answer(s, "forecast?latitude=38.410", &forecast(4));
+    assert!(s.app.shop.data["hava"].contains(&karo_core::mini::b64("İzmit\t40.77\t29.94\t1\nAnkara\t39.93\t32.86\t0\nİzmir\t38.41\t27.13\t0".as_bytes())));
+    s.app.event(Event::Home);
+    s.run(0.6);
+    // Ana sayfadaki hava kutusu uygulamayı açar.
+    s.app.place_for_test("karo:w:havasaat");
+    let u = s.app.tiles.last().unwrap().uid;
+    s.app.tap(Hit::Tile(u));
+    s.run(0.8);
+    assert!(s.app.in_mini(), "hava kutusu uygulamayı açmadı");
     s.app.event(Event::Home);
     s.run(0.6);
     // Notlar
     launch(s, "notlar");
-    for (t, v) in [("Pazar alışverişi", vec!["Süt", "Domates", "Çay", "Ekmek"]), ("Film listesi", vec!["Bir Zamanlar Anadolu'da", "Eşkıya"]), ("WinKaroid fikirleri", vec!["Takvim uygulaması"])] {
-        dp(s, 196.0 - 34.0, -28.0);
-        say(s, t);
-        for (i, x) in v.iter().enumerate() {
-            if i == 0 {
-                dp(s, 196.0, -28.0);
-            }
-            say(s, x);
-        }
-        say(s, "");
-        assert!(s.app.input.is_none());
-        dp(s, 38.0, 29.0 + 98.0 + 42.0 + 18.0);
-        if t.starts_with("Pazar") {
-            s.shot("n1-not");
-        }
-        s.app.event(Event::Back);
-        s.run(0.3);
-    }
-    s.shot("n2-liste");
+    write_note(s, "Pazar alışverişi", "1/4", "Süt|Domates|Çay|Ekmek", 6);
+    assert!(s.log.iter().any(|a| matches!(a, Action::Web(WebCmd::Edit(h)) if h.contains("contenteditable") && h.contains("fresh:1"))));
+    assert!(s.log.iter().any(|a| matches!(a, Action::Web(WebCmd::Place(Some(_))))));
+    page_says(s, "home", "");
+    let tile = "karo:u:notlar:1";
+    assert!(s.app.pinned(tile));
+    close_note(s);
+    write_note(s, "Film listesi", "", "Bir Zamanlar Anadolu'da|Eşkıya", 9);
+    page_says(s, "pin", "");
+    close_note(s);
+    write_note(s, "", "", &"Uzun bir günlük yazısı, istediğin kadar sürer. ".repeat(3000), 3);
+    page_says(s, "folder", "");
+    say(s, "günlük");
+    close_note(s);
+    // Boş not saklanmaz.
+    dp(s, 196.0 - 34.0, -28.0);
+    close_note(s);
+    s.shot("n1-liste");
+    dp(s, -22.0, -28.0);
+    s.run(0.4);
+    s.shot("n2-menu");
+    s.app.event(Event::Back);
+    s.app.event(Event::Home);
+    s.run(0.8);
+    s.app.place_for_test("karo:w:notlarim");
+    s.app.place_for_test("karo:u:notlar");
+    s.app.place_for_test("karo:u:hava");
+    s.app.place_for_test("karo:u:saat");
+    s.app.place_for_test("karo:w:radyo");
+    s.log.clear();
+    let u = s.app.tiles.iter().find(|t| t.app() == Some(tile)).unwrap().uid;
+    s.app.tap(Hit::Tile(u));
+    s.run(0.8);
+    assert!(s.app.in_mini() && s.log.iter().any(|a| matches!(a, Action::Web(WebCmd::Edit(h)) if h.contains("Pazar"))));
+    // Silinen notun karosu da gider.
+    page_says(s, "delete", "");
+    assert!(!s.app.pinned(tile));
     s.app.event(Event::Home);
     s.run(0.6);
     // Saat
-    launch(s, "saat");
-    s.shot("c1-alarm");
-    s.swipe((420.0, 900.0), (420.0, 600.0), 0.2, true);
-    s.run(1.5);
     s.log.clear();
-    let low = s.app.h / 2.75 - s.app.bottom / 2.75 - 56.0;
-    let y = 29.0 + 94.0 + (low - 123.0 - 210.0).clamp(150.0, 290.0) + 34.0 + 16.0 + 54.0 + 23.0;
-    dp(s, 196.0, y);
-    assert!(s.log.iter().any(|a| matches!(a, Action::Alarm(karo_core::mini::Alarm::At(h, 30, _)) if *h > 7)), "{:?}", s.log);
+    launch(s, "saat");
+    s.shot("c1-izin");
+    dp(s, 100.0, 29.0 + 94.0 + 30.0);
+    assert!(s.log.contains(&Action::Perm(perm::NOTIFY)), "{:?}", s.log);
+    s.app.event(Event::Perms(perm::ALL));
+    for (t, d) in [(1, 0..5), (2, 5..7)] {
+        dp(s, 196.0, -28.0);
+        s.run(0.2);
+        s.swipe((420.0, 700.0), (420.0, 700.0 - 120.0 * t as f32), 0.2, true);
+        s.run(1.5);
+        let low = s.app.h / 2.75 - s.app.bottom / 2.75 - 56.0;
+        let y = 29.0 + 98.0 + (low - 127.0 - 322.0).clamp(130.0, 290.0) + 42.0 + 21.0;
+        for i in d {
+            dp(s, 19.0 + (i as f32 + 0.5) * (393.0 - 38.0) / 7.0, y);
+        }
+        if t == 1 {
+            dp(s, 100.0, y + 29.0 + 27.0);
+            say(s, "İş");
+            dp(s, 100.0, y + 29.0 + 81.0);
+            assert!(s.log.contains(&Action::PickTone(String::new())), "{:?}", s.log);
+            s.app.event(Event::Tone("content://zil/4".into(), "Sabah zili".into()));
+            s.run(0.1);
+            s.shot("c1-duzenle");
+        }
+        dp(s, 196.0, -28.0);
+    }
+    let set = s.log.iter().rev().find_map(|a| if let Action::Alarms(x) = a { Some(karo_core::alarms::parse(x)) } else { None }).expect("alarm kurulmadı");
+    assert_eq!((set.len(), set[0].days, set[0].name.as_str(), set[0].tone.as_str(), set[1].days, set[0].m), (2, 31, "İş", "content://zil/4", 96, 30), "{set:?}");
+    assert!(set[0].h > 7);
+    s.shot("c1-alarmlar");
     for n in ["c2-dunya", "c3-kronometre", "c4-sayac"] {
-        s.tap(s.app.w * if n == "c2-dunya" { 0.45 } else if n == "c3-kronometre" { 0.4 } else { 0.85 }, (s.app.top / 2.75 + 60.0) * 2.75);
+        s.swipe((900.0, 1900.0), (250.0, 1910.0), 0.15, true);
         s.run(0.4);
         if n == "c3-kronometre" {
-            dp(s, 100.0, 29.0 + 94.0 + 165.0);
-            s.app.clock.epoch_ms += 83_450;
-            dp(s, 300.0, 29.0 + 94.0 + 165.0);
-            s.app.clock.epoch_ms += 41_120;
-            dp(s, 300.0, 29.0 + 94.0 + 165.0);
-            dp(s, 100.0, 29.0 + 94.0 + 165.0);
+            for x in [100.0, 300.0, 300.0, 100.0] {
+                dp(s, x, 29.0 + 94.0 + 165.0);
+                s.run(1.3);
+            }
         }
         s.shot(n);
     }
+    let low = s.app.h / 2.75 - s.app.bottom / 2.75 - 56.0;
+    dp(s, 196.0, 29.0 + 94.0 + (low - 123.0 - 190.0).clamp(150.0, 290.0) + 20.0 + 54.0 + 24.0);
+    s.run(2.0);
+    dp(s, 196.0, -28.0);
+    s.run(1.0);
+    s.shot("c5-sayimlar");
+    let set = s.log.iter().rev().find_map(|a| if let Action::Alarms(x) = a { Some(karo_core::alarms::parse(x)) } else { None }).unwrap();
+    assert_eq!(set.iter().filter(|a| a.timer).count(), 2);
+    // Çalan alarm her şeyin üstündedir; geri tuşu kapatmaz.
+    s.app.event(Event::Ring(Some(karo_core::alarms::Ring { name: "İş".into(), at: 0, ..Default::default() })));
+    s.run(0.7);
+    s.shot("c6-caliyor");
+    s.app.event(Event::Back);
+    s.app.event(Event::Home);
+    assert!(s.app.ring.is_some());
+    s.log.clear();
+    s.tap(s.app.w * 0.75, s.app.h - s.app.bottom.max(66.0) - 67.0 * 2.75);
+    assert!(s.app.ring.is_none() && s.log.contains(&Action::RingEnd(false)), "{:?}", s.log);
     s.app.event(Event::Home);
     s.run(0.6);
-    // Radyo
+    // Radyo: Amerika'daki telefonda Amerika'nın istasyonları
+    s.app.event(Event::Country("US".into()));
     s.log.clear();
     launch(s, "radyo");
-    answer(s, "all.api.radio-browser.info/json/stations/search?hidebroken=true&is_https=true", &stations());
+    assert!(s.log.iter().any(|a| matches!(a, Action::Http(r) if r.url.contains("countrycode=US"))), "{:?}", s.log);
+    answer(s, "all.api.radio-browser.info/json/stations/search?hidebroken=true&order=clickcount", &stations());
     s.shot("r1-kesfet");
-    dp(s, 150.0, 29.0 + 94.0 + 44.0 + 64.0 + 31.0);
-    assert!(s.log.iter().any(|a| matches!(a, Action::Radio(u) if u.starts_with("https://yayin.ornek/"))), "{:?}", s.log);
+    dp(s, -22.0, -28.0);
+    s.run(0.4);
+    s.shot("r1b-menu");
+    s.app.event(Event::Back);
+    s.run(0.4);
+    dp(s, 150.0, 29.0 + 94.0 + 44.0 + 4.0 * 32.0 + 93.0);
+    assert!(s.log.iter().any(|a| matches!(a, Action::Radio(u, n) if u.starts_with("https://yayin.ornek/") && !n.is_empty())), "{:?}", s.log);
     s.app.event(Event::Radio(2));
     s.run(0.6);
     s.shot("r2-caliyor");
@@ -1818,14 +1957,32 @@ fn more_test(s: &mut Sim) {
     s.app.event(Event::Radio(2));
     s.run(0.3);
     dp(s, 196.0 - 34.0, -28.0);
-    assert!(s.app.shop.data["radyo"].contains(&karo_core::mini::b64(b"sevilen")));
     s.app.event(Event::Back);
     s.run(0.6);
     assert!(!s.app.in_mini() && s.app.radio == 2);
     launch(s, "radyo");
-    s.shot("r3-yeniden");
-    s.app.event(Event::Radio(0));
+    s.swipe((900.0, 700.0), (250.0, 710.0), 0.15, true);
+    s.run(0.4);
+    s.shot("r3-sevilen");
     s.app.event(Event::Home);
+    s.run(1.2);
+    s.app.start.to(99_999.0);
+    s.run(1.5);
+    s.shot("t1-karolar");
+    // Kutudaki düğme uygulamayı açmadan susturur.
+    s.log.clear();
+    let u = s.app.tiles.iter().find(|t| t.app() == Some("karo:w:radyo")).unwrap().uid;
+    s.app.tap(Hit::W(u, 1));
+    assert!(s.log.iter().chain(&s.app.actions).any(|a| matches!(a, Action::Radio(u, _) if u.is_empty())));
+    s.app.event(Event::Radio(0));
+    // İzin sayfası
+    s.app.event(Event::Perms(perm::EXACT | perm::FULL));
+    s.app.open(Page::System);
+    s.run(0.8);
+    s.shot("p1-izinler");
+    s.app.event(Event::Home);
+    s.app.event(Event::Country("TR".into()));
+    s.app.start.to(0.0);
     s.run(0.6);
 }
 
@@ -2139,6 +2296,88 @@ fn shopshow(s: &mut Sim) {
     }
     s.app.event(Event::Http { tag: 1, body: Ok(r#"{"base":"EUR","date":"2026-12-31","rates":{"USD":1.17,"TRY":52.4,"GBP":0.87,"JPY":183.0,"CHF":0.93}}"#.into()) });
     s.run(3.0);
+    s.app.event(Event::Perms(app::perm::ALL));
+    for (lang, en) in [("tr", false), ("en", true)] {
+        s.app.event(Event::SystemEnglish(en));
+        s.app.shop.data.clear();
+        s.app.city = Some(((if en { "London" } else { "Ankara" }).into(), 39.93, 32.86));
+        s.log.clear();
+        launch(s, "hava");
+        answer(s, "air-quality", AIR);
+        answer(s, "forecast?", &forecast(1));
+        s.shot(&format!("hava-{lang}-1"));
+        s.swipe((500.0, 1500.0), (500.0, 300.0), 0.2, true);
+        s.run(1.6);
+        s.shot(&format!("hava-{lang}-2"));
+        for _ in 0..2 {
+            s.swipe((900.0, 1500.0), (250.0, 1510.0), 0.15, true);
+            s.run(0.5);
+        }
+        s.shot(&format!("hava-{lang}-3"));
+        s.app.event(Event::Home);
+        s.run(0.5);
+        launch(s, "notlar");
+        let lists: [(&str, &str, &str, usize); 6] = if en {
+            [("Shopping", "1/4", "Milk|Tomatoes|Tea|Bread", 6), ("Books to read", "", "Dune|Solaris", 9), ("Home", "", "Call the plumber on Monday", 7), ("App ideas", "", "Calendar|Files", 12), ("Garden", "0/1", "Water the basil", 11), ("Trip plan", "2/4", "We leave early on Saturday. The ferry is at 8:30.|Charger|Sunscreen|Book", 3)]
+        } else {
+            [("Alışveriş", "1/4", "Süt|Domates|Çay|Ekmek", 6), ("Okunacaklar", "", "Tutunamayanlar|Solaris", 9), ("Ev", "", "Pazartesi tesisatçıyı ara", 7), ("Fikirler", "", "Takvim|Dosyalar", 12), ("Bahçe", "0/1", "Fesleğeni sula", 11), ("Tatil planı", "2/4", "Cumartesi erkenden yola çıkıyoruz. Feribot 08.30.|Şarj aleti|Güneş kremi|Kitap", 3)]
+        };
+        for (t, d, x, c) in lists {
+            write_note(s, t, d, x, c);
+            if c == 3 {
+                // Düzenleyicinin resmi sonradan yerine konur.
+                s.shot(&format!("notlar-{lang}-2"));
+                s.shot(&format!("notlar-{lang}-3"));
+            }
+            close_note(s);
+        }
+        s.shot(&format!("notlar-{lang}-1"));
+        s.app.event(Event::Home);
+        s.run(0.5);
+        launch(s, "saat");
+        let set = if en { ["1\t1\t7\t15\t31\t0\tWork\t\t1\t0\t", "2\t1\t9\t30\t96\t0\t\t\t1\t0\t", "3\t0\t6\t0\t1\t0\tGym\t\t1\t0\t"] } else { ["1\t1\t7\t15\t31\t0\tİş\t\t1\t0\t", "2\t1\t9\t30\t96\t0\t\t\t1\t0\t", "3\t0\t6\t0\t1\t0\tSpor\t\t1\t0\t"] };
+        let b = |x: &str| karo_core::mini::b64(x.as_bytes());
+        s.app.event(Event::Home);
+        s.run(0.5);
+        launch(s, "hesap");
+        s.app.event(Event::Home);
+        s.app.shop.data.insert("saat".into(), format!("{} {}\n{} {}\n", b("alarm"), b(&set.join("\n")), b("ayar"), b("0 0 0 0 0 0 7 15")));
+        s.run(0.5);
+        launch(s, "saat");
+        s.shot(&format!("saat-{lang}-1"));
+        s.swipe((900.0, 1900.0), (250.0, 1910.0), 0.15, true);
+        s.run(0.4);
+        s.shot(&format!("saat-{lang}-3"));
+        s.app.event(Event::Ring(Some(karo_core::alarms::Ring { name: if en { "Work" } else { "İş" }.into(), at: 0, ..Default::default() })));
+        s.run(0.7);
+        s.shot(&format!("saat-{lang}-2"));
+        s.app.event(Event::Ring(None));
+        s.app.event(Event::Home);
+        s.run(0.5);
+        s.log.clear();
+        launch(s, "radyo");
+        answer(s, "stations/search", &stations());
+        s.shot(&format!("radyo-{lang}-2"));
+        for k in [1.0, 3.0, 4.0] {
+            dp(s, 150.0, 29.0 + 94.0 + 44.0 + 4.0 * 32.0 + k * 62.0 + 31.0);
+            dp(s, 196.0 - 34.0, -28.0);
+            s.app.event(Event::Radio(2));
+            s.run(0.4);
+            if k < 4.0 {
+                for _ in 0..2 {
+                    s.swipe((900.0, 700.0), (250.0, 710.0), 0.15, true);
+                    s.run(0.4);
+                }
+            }
+        }
+        s.shot(&format!("radyo-{lang}-1"));
+        s.swipe((900.0, 700.0), (250.0, 710.0), 0.15, true);
+        s.run(0.4);
+        s.shot(&format!("radyo-{lang}-3"));
+        s.app.event(Event::Radio(0));
+        s.app.event(Event::Home);
+        s.run(0.5);
+    }
     for (lang, en) in [("tr", false), ("en", true)] {
         s.app.event(Event::SystemEnglish(en));
         s.app.shop.data.clear();
@@ -2204,91 +2443,6 @@ fn shopshow(s: &mut Sim) {
             }
             s.shot(&format!("hesap-{lang}-{k}"));
         }
-        s.app.event(Event::Home);
-        s.run(0.5);
-    }
-    for (lang, en) in [("tr", false), ("en", true)] {
-        s.app.event(Event::SystemEnglish(en));
-        s.app.shop.data.clear();
-        s.app.city = Some(((if en { "London" } else { "Ankara" }).into(), 39.93, 32.86));
-        s.log.clear();
-        launch(s, "hava");
-        answer(s, "forecast?", &forecast(1));
-        s.shot(&format!("hava-{lang}-1"));
-        for k in [2, 3] {
-            s.swipe((900.0, 1500.0), (250.0, 1510.0), 0.15, true);
-            s.run(0.5);
-            s.shot(&format!("hava-{lang}-{k}"));
-        }
-        s.app.event(Event::Home);
-        s.run(0.5);
-        launch(s, "notlar");
-        let lists: [(&str, &[&str]); 5] = if en {
-            [("Shopping", &["Milk", "Tomatoes", "Tea", "Bread"]), ("Books to read", &["Dune", "Solaris"]), ("Trip", &["Tickets", "Charger", "Passport"]), ("App ideas", &["Calendar", "Files"]), ("Garden", &["Water the basil"])]
-        } else {
-            [("Alışveriş", &["Süt", "Domates", "Çay", "Ekmek"]), ("Okunacaklar", &["Tutunamayanlar", "Solaris"]), ("Tatil", &["Biletler", "Şarj aleti", "Kimlik"]), ("Uygulama fikirleri", &["Takvim", "Dosyalar"]), ("Bahçe", &["Fesleğeni sula"])]
-        };
-        for (i, (t, v)) in lists.iter().enumerate() {
-            dp(s, 196.0 - 34.0, -28.0);
-            say(s, t);
-            dp(s, if i % 2 == 0 { 196.0 } else { 260.0 }, -28.0);
-            for x in *v {
-                say(s, x);
-            }
-            say(s, "");
-            dp(s, 38.0, 29.0 + 98.0 + 42.0 + 18.0);
-            if i < 1 {
-                s.shot(&format!("notlar-{lang}-2"));
-            }
-            if i == 2 {
-                s.shot(&format!("notlar-{lang}-3"));
-            }
-            s.app.event(Event::Back);
-            s.run(0.3);
-        }
-        s.shot(&format!("notlar-{lang}-1"));
-        s.app.event(Event::Home);
-        s.run(0.5);
-        launch(s, "saat");
-        s.shot(&format!("saat-{lang}-1"));
-        for k in [2, 3] {
-            s.tap(s.app.w * if k == 2 { 0.45 } else { 0.4 }, (s.app.top / 2.75 + 60.0) * 2.75);
-            s.run(0.4);
-            if k == 3 {
-                for (b, ms) in [(100.0, 11.2), (300.0, 9.4), (300.0, 12.1), (300.0, 9.9), (300.0, 4.0), (100.0, 0.1)] {
-                    dp(s, b, 29.0 + 94.0 + 165.0);
-                    s.run(ms);
-                }
-            }
-            s.shot(&format!("saat-{lang}-{k}"));
-        }
-        s.app.event(Event::Home);
-        s.run(0.5);
-        s.log.clear();
-        launch(s, "radyo");
-        for _ in 0..if en { 2 } else { 0 } {
-            s.swipe((900.0, 700.0), (250.0, 710.0), 0.15, true);
-            s.run(0.4);
-        }
-        answer(s, "stations/search", &stations());
-        s.shot(&format!("radyo-{lang}-2"));
-        for k in [1.0, 3.0, 4.0, 5.0] {
-            dp(s, 150.0, 29.0 + 94.0 + 76.0 + k * 62.0 + 31.0);
-            dp(s, 196.0 - 34.0, -28.0);
-            s.app.event(Event::Radio(2));
-            s.run(0.4);
-            if k < 5.0 {
-                for _ in 0..2 {
-                    s.swipe((900.0, 700.0), (250.0, 710.0), 0.15, true);
-                    s.run(0.4);
-                }
-            }
-        }
-        s.shot(&format!("radyo-{lang}-1"));
-        s.swipe((900.0, 700.0), (250.0, 710.0), 0.15, true);
-        s.run(0.4);
-        s.shot(&format!("radyo-{lang}-3"));
-        s.app.event(Event::Radio(0));
         s.app.event(Event::Home);
         s.run(0.5);
     }

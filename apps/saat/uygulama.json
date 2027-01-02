@@ -1,7 +1,7 @@
 {
 "id": "saat",
-"ver": "1.0.0",
-"api": 4,
+"ver": "2.0.0",
+"api": 5,
 "by": "WinKaroid",
 "kind": "app",
 "web": false,
@@ -10,14 +10,14 @@
 "icon": "r 50 54 36 7;l 50 54 50 33 5.5;l 50 54 65 62 5.5;c 50 54 4;c 50 33 2.7;c 65 62 2.7;l 16 22 28 12 8;l 84 22 72 12 8",
 "tr": {
 "name": "Saat",
-"short": "Alarm, dünya saatleri, kronometre ve geri sayım.",
-"long": "Saati Lumia'daki sayı tekerleriyle seç. Alarmı ve geri sayımı telefonunun kendi saat uygulaması çalar, böylece WinKaroid kapalıyken de kaçmaz.\n\nDünya saatlerinde 52 şehir vardır; yaz saati internetsiz hesaplanır. Kronometre uygulama kapansa da sürer ve en iyi turu gösterir.",
-"news": "İlk sürüm."
+"short": "Kendi çalan alarm, dünya saatleri, kronometre ve geri sayımlar.",
+"long": "Alarmı WinKaroid kendisi çalar: tam ekran, kilit ekranının üstünde, telefon uyurken de. Günleri, sesi, titreşimi ve adını seç; ertele ya da kapat. Ses yavaş yavaş açılır. Telefon yeniden başlayınca alarmlar durur yerinde.\n\nAynı anda 8 geri sayım, duraklatma, turlu kronometre ve 52 şehrin saati var.\n\nWinKaroid'i telefonundan kaldırırsan ya da zorla durdurursan alarm çalmaz.",
+"news": "Alarm artık WinKaroid'in kendisinde: tekrar günleri, ses seçimi, tam ekran, erteleme. Birden çok geri sayım."
 },
 "en": {
 "name": "Clock",
-"short": "Alarm, world clock, stopwatch and timer.",
-"long": "Pick the time with the number wheels from the Lumia. Alarms and timers ring in your phone's own clock app, so you will not miss them when WinKaroid is closed.\n\nThe world clock has 52 cities and works out summer time offline. The stopwatch keeps going when the app is closed and marks your best lap.",
-"news": "First release."
+"short": "Alarms that ring by themselves, world clock, stopwatch and timers.",
+"long": "WinKaroid rings the alarm itself: full screen, over the lock screen, even while the phone sleeps. Choose the days, sound, vibration and name; snooze or dismiss. The sound fades in. Alarms survive a restart.\n\nRun 8 timers at once and pause them, use a stopwatch with laps, and see the time in 52 cities.\n\nAlarms do not ring if you uninstall or force stop WinKaroid.",
+"news": "Alarms now live in WinKaroid: repeat days, sound choice, full screen, snooze. Several timers at once."
 }
 }

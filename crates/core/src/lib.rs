@@ -1,6 +1,8 @@
 //! WinKaroid'in platformdan bağımsız çekirdeği: düzen, dokunma, animasyon ve çizim listesi.
 //! Android'e ya da OpenGL'e doğrudan bağımlı değildir; `preview` aracı da aynı kodu çalıştırır.
 pub mod ai;
+pub mod alarms;
+pub mod live;
 pub mod app;
 pub mod bag;
 pub mod canvas;

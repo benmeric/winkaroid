@@ -78,6 +78,8 @@ widgets! {
     Timer "zamanlayici" 2 Medium HOURGLASS_EMPTY "Zamanlayıcı" "Timer";
     Focus "odak" 2 Medium SELF_IMPROVEMENT "Odak süresi" "Focus timer";
     Note "not" 2 Medium STICKY_NOTE_2 "Yapışkan not" "Sticky note";
+    Notes "notlarim" 2 Large NOTE "Notlarım" "My notes";
+    Radio "radyo" 2 Wide RADIO "Radyo" "Radio";
     Todo "yapilacak" 2 Large CHECKLIST "Yapılacaklar" "To-do list";
     Counter "sayac" 2 Medium EXPOSURE_PLUS_1 "Sayaç" "Counter";
     Water "su" 2 Medium LOCAL_DRINK "Su takibi" "Water tracker";
@@ -484,6 +486,11 @@ fn brief(a: &App, w: W, t: &Tile) -> (char, String, String) {
         }
         W::Stopwatch => (w.icon(), span(elapsed(t, now)), s(w.name())),
         W::Timer | W::Focus => (w.icon(), span(left(w, t, now)), s(w.name())),
+        W::Notes => match a.board("notlar", "") {
+            Some(b) => (w.icon(), String::new(), b.text.lines().next().unwrap_or("").trim_start_matches("• ").into()),
+            None => need(l("Not yaz", "Write a note")),
+        },
+        W::Radio => (if matches!(a.radio, 1 | 2) { ic::PAUSE } else { w.icon() }, String::new(), if a.station.1.is_empty() { s(w.name()) } else { a.station.1.clone() }),
         W::Note if t.data.is_empty() => need(l("Not yaz", "Write a note")),
         W::Note => (w.icon(), String::new(), t.data.clone()),
         W::Todo => {
@@ -883,6 +890,36 @@ fn full(q: &Q, cv: &mut Canvas, w: W) {
                 q.key(cv, 22.0 + 2.0 * k, h - 58.0, k, 48.0, 3, ic::ADD, "");
             } else {
                 q.key(cv, 10.0, h - 58.0, wd - 20.0, 48.0, 1, if run { ic::CLOSE } else { ic::PLAY_ARROW }, "");
+            }
+        }
+        W::Notes => match a.board("notlar", "") {
+            Some(b) => {
+                q.txt(cv, w.name(), 11.0, 28.0, 17.0, true);
+                q.icon(cv, ic::ADD, wd - 24.0, 24.0, 22.0);
+                let fit = ((h - 42.0) / 25.0) as usize;
+                for (i, s) in b.text.lines().take(fit).enumerate() {
+                    q.txt(cv, s, 11.0, 58.0 + i as f32 * 25.0, 16.0, false);
+                }
+            }
+            None => empty(q, cv, w, l("Dokunup ilk notunu yaz", "Tap to write your first note")),
+        },
+        W::Radio => {
+            let on = matches!(a.radio, 1 | 2);
+            q.txt(cv, if a.station.1.is_empty() { w.name() } else { &a.station.1 }, 11.0, 34.0, 23.0, false);
+            let s = match a.radio {
+                1 => l("bağlanıyor…", "connecting…"),
+                2 => l("canlı yayın", "on air"),
+                3 => l("açılamadı", "could not open"),
+                _ if a.station.0.is_empty() => l("istasyon seç", "choose a station"),
+                _ => l("durdu", "stopped"),
+            };
+            q.txt(cv, s, 11.0, 58.0, 15.0, false);
+            q.key(cv, 11.0, h - 62.0, 74.0, 50.0, 1, if on { ic::PAUSE } else { ic::PLAY_ARROW }, "");
+            // FM göstergesi
+            for k in 0..((wd - 110.0) / 9.0) as usize {
+                let (x, y) = q.p(98.0 + k as f32 * 9.0, h - 14.0);
+                let t = if k % 5 == 0 { 26.0 } else { 14.0 } * q.u;
+                cv.rect(Rect::new(x, y - t, 1.6 * q.u, t), q.ink.a(if k % 5 == 0 { 0.9 } else { 0.5 }));
             }
         }
         W::Note => {

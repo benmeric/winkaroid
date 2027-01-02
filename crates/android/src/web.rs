@@ -53,6 +53,9 @@ static LOAD: Mutex<(String, String, String)> = Mutex::new((String::new(), String
 static RAISED: Mutex<(String, f64)> = Mutex::new((String::new(), 0.0));
 static FIXES: AtomicI32 = AtomicI32::new(0);
 
+/// Not düzenleyicinin sayfası: ağı kapalıdır, içeriği uygulama verir.
+const EDIT: &str = "edit:";
+
 /// Yalnız öndeki sekmenin haberi uygulamaya gider.
 fn tell(id: u32, kind: u32, n: u32, text: &str) {
     if id != CUR.load(Ordering::Relaxed) {
@@ -99,6 +102,23 @@ fn act(e: &Env, c: WebCmd) -> Option<()> {
             FIXES.store(0, Ordering::Relaxed);
             load(e, v, &u, CUR.load(Ordering::Relaxed))?;
             place(e)
+        }
+        WebCmd::Edit(html) => {
+            // Sekme ayarları sayfadan önce kurulur: betik açık, ağ kapalı.
+            *lock(&OPTIONS) = "jb".into();
+            let id = CUR.load(Ordering::Relaxed);
+            let v = ensure(e)?;
+            set_url(id, EDIT);
+            options(e, v);
+            let sig = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V";
+            e.call(WEB, v, "loadDataWithBaseURL", sig, &[l(e.str("https://not.winkaroid.invalid/")), l(e.str(&html)), l(e.str("text/html")), l(e.str("utf-8")), l(std::ptr::null_mut())])?;
+            place(e)
+        }
+        WebCmd::Keys => {
+            let (_, v) = page()?;
+            e.call(VIEW, v, "requestFocus", "()Z", &[]);
+            e.call("android/view/inputmethod/InputMethodManager", service(e, "input_method")?, "showSoftInput", "(Landroid/view/View;I)Z", &[l(v), i(0)])?;
+            Some(())
         }
         WebCmd::Place(p) => {
             *lock(&PLACE) = p;
@@ -257,6 +277,7 @@ fn options(e: &Env, v: Obj) -> Option<()> {
     let ok = e.call(SET, s, "setAlgorithmicDarkeningAllowed", "(Z)V", &[z(has('n'))]).is_some();
     DARK_OK.store(ok, Ordering::Relaxed);
     e.call(VIEW, v, "setBackgroundColor", "(I)V", &[i(if has('n') { 0xff12_1212u32 as i32 } else { -1 })]);
+    e.call(SET, s, "setBlockNetworkLoads", "(Z)V", &[z(has('b'))]);
     e.call(SET, s, "setBlockNetworkImage", "(Z)V", &[z(has('i'))]);
     let zoom = ('1'..='5').zip([80, 100, 120, 140, 170]).find(|x| has(x.0)).map_or(100, |x| x.1);
     e.call(SET, s, "setTextZoom", "(I)V", &[i(zoom)]);
@@ -307,6 +328,10 @@ fn place(e: &Env) -> Option<()> {
         // Etkinlik yenilendiyse sayfa baştan yüklenir.
         let u = url(id);
         if u.is_empty() {
+            return Some(());
+        }
+        if u == EDIT {
+            tell(id, 16, 0, "");
             return Some(());
         }
         let v = ensure(e)?;
@@ -697,6 +722,9 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_shouldOverrideUrl
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageStarted(env: *mut JNIEnv, _: Obj, v: Obj, at: Obj, _: Obj) {
     let e = Env(env);
     let Some(id) = who(&e, v) else { return };
+    if url(id) == EDIT {
+        return;
+    }
     let u = e.string_max(at, 8000).unwrap_or_default();
     set_url(id, &u);
     if let Some(t) = lock(&TABS).iter_mut().find(|t| t.0 == id) {
@@ -709,6 +737,10 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageStarted(env
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebNews_onPageFinished(env: *mut JNIEnv, _: Obj, v: Obj, at: Obj) {
     let e = Env(env);
     let Some(id) = who(&e, v) else { return };
+    if url(id) == EDIT {
+        e.scope(|| settle(&e));
+        return;
+    }
     let u = e.string_max(at, 8000).unwrap_or_default();
     set_url(id, &u);
     tell(id, 1, 0, &u);
@@ -793,6 +825,24 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onShowCustomVie
 pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onHideCustomView(env: *mut JNIEnv, _: Obj) {
     let e = Env(env);
     e.scope(|| leave_full(&e));
+}
+/// Kendi sayfalarımız (radyo, not düzenleyici) bize böyle seslenir; sitelerin soruları yanıtsız kapanır.
+#[no_mangle]
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_WebChrome_onJsPrompt(env: *mut JNIEnv, _: Obj, v: Obj, _: Obj, head: Obj, text: Obj, back: Obj) -> u8 {
+    let e = Env(env);
+    e.call("android/webkit/JsResult", back, "cancel", "()V", &[]);
+    let head = e.string_max(head, 40).unwrap_or_default();
+    if head == crate::radio::SAYS {
+        let s = e.string_max(text, 10).unwrap_or_default();
+        e.scope(|| crate::radio::says(&e, v, &s));
+    } else if let Some(id) = who(&e, v).filter(|id| url(*id) == EDIT) {
+        // Düzenlenen not uzun olabilir; kısaltılmadan gider.
+        let text = e.string_max(text, 3 << 20).unwrap_or_default();
+        if id == CUR.load(Ordering::Relaxed) {
+            store::render(Msg::Ui(Event::Web(WebNews { kind: 17, n: 0, text: format!("{head}\n{text}") })));
+        }
+    }
+    1
 }
 /// Site dosya istiyor: Android'in dosya seçicisi açılır, yalnız seçilen dosya siteye gider.
 #[no_mangle]

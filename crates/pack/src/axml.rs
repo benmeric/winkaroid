@@ -21,13 +21,13 @@ fn el(name: &'static str, attrs: Vec<(&'static str, Val)>, kids: Vec<El>) -> El 
 
 const NS: &str = "http://schemas.android.com/apk/res/android";
 /// Çerçevenin öznitelik kimlikleri (public.xml).
-const IDS: [(&str, u32); 25] = [
+const IDS: [(&str, u32); 27] = [
     ("theme", 0x01010000), ("label", 0x01010001), ("icon", 0x01010002), ("name", 0x01010003), ("permission", 0x01010006),
     ("hasCode", 0x0101000c), ("exported", 0x01010010), ("clearTaskOnLaunch", 0x01010015), ("stateNotNeeded", 0x01010016), ("excludeFromRecents", 0x01010017),
     ("launchMode", 0x0101001d), ("screenOrientation", 0x0101001e), ("configChanges", 0x0101001f), ("value", 0x01010024),
     ("minSdkVersion", 0x0101020c), ("versionCode", 0x0101021b), ("versionName", 0x0101021c), ("targetSdkVersion", 0x01010270),
     ("allowBackup", 0x01010280), ("glEsVersion", 0x01010281), ("required", 0x0101028e), ("drawable", 0x01010199), ("hardwareAccelerated", 0x010102d3),
-    ("resizeableActivity", 0x010104f6), ("compileSdkVersion", 0x01010572),
+    ("resizeableActivity", 0x010104f6), ("compileSdkVersion", 0x01010572), ("usesCleartextTraffic", 0x010104ec), ("foregroundServiceType", 0x01010599),
 ];
 
 fn chunk(kind: u16, head: &[u8], body: &[u8]) -> Vec<u8> {
@@ -153,6 +153,16 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
         ],
         vec![el("intent-filter", vec![], vec![action("android.service.notification.NotificationListenerService")])],
     );
+    // Alarm ve radyo: sistemin yayınları dışında yalnız WinKaroid'in kendisi çağırabilir.
+    let work = el("service", vec![("name", S("com.rumer.winkaroid.Work")), ("exported", Bool(false)), ("foregroundServiceType", Hex(2))], vec![]);
+    let wake = el(
+        "receiver",
+        vec![("name", S("com.rumer.winkaroid.Receiver")), ("exported", Bool(false))],
+        vec![el("intent-filter", vec![], [
+            "android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED", "android.intent.action.TIME_SET", "android.intent.action.TIMEZONE_CHANGED",
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+        ].into_iter().map(action).collect())],
+    );
     let app = el(
         "application",
         vec![
@@ -161,11 +171,13 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
             ("hasCode", Bool(true)),
             ("allowBackup", Bool(false)),
             ("hardwareAccelerated", Bool(true)),
+            // Radyo yayınlarının yarıya yakını şifresizdir. Tarayıcı şifresiz sayfa açmaz, diğer istekler hep https'tir.
+            ("usesCleartextTraffic", Bool(true)),
         ],
         {
             // Web motoru Google'a kullanım istatistiği göndermesin.
             let quiet = el("meta-data", vec![("name", S("android.webkit.WebView.MetricsOptOut")), ("value", Bool(true))], vec![]);
-            if sade { vec![quiet, activity] } else { vec![quiet, activity, listener] }
+            if sade { vec![quiet, activity, work, wake] } else { vec![quiet, activity, listener, work, wake] }
         },
     );
     encode(&el(
@@ -194,9 +206,20 @@ pub fn manifest(version: &str, sade: bool) -> Vec<u8> {
                 perm("android.permission.READ_MEDIA_VISUAL_USER_SELECTED"),
                 perm("android.permission.READ_EXTERNAL_STORAGE"),
                 perm("android.permission.VIBRATE"),
-                // Radyo çalarken uyumamak ve telefonun saatine alarm kurmak için.
+                // Radyo ve alarm: ekran kapalıyken çalışmak, vaktinde çalmak, telefon açılınca yeniden kurulmak
                 perm("android.permission.WAKE_LOCK"),
+                perm("android.permission.FOREGROUND_SERVICE"),
+                perm("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"),
+                perm("android.permission.POST_NOTIFICATIONS"),
+                perm("android.permission.SCHEDULE_EXACT_ALARM"),
+                perm("android.permission.USE_EXACT_ALARM"),
+                perm("android.permission.USE_FULL_SCREEN_INTENT"),
+                perm("android.permission.RECEIVE_BOOT_COMPLETED"),
+                perm("android.permission.SYSTEM_ALERT_WINDOW"),
+                perm("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"),
                 perm("com.android.alarm.permission.SET_ALARM"),
+                // Hava ve radyo listesi için yaklaşık konum; yalnız izin verilirse
+                perm("android.permission.ACCESS_COARSE_LOCATION"),
                 perm("android.permission.ACCESS_WIFI_STATE"),
                 perm("android.permission.EXPAND_STATUS_BAR"),
                 perm("android.permission.REQUEST_DELETE_PACKAGES"),

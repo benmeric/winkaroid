@@ -91,6 +91,7 @@ pub unsafe extern "C" fn ANativeActivity_onCreate(a: *mut Activity, _: P, _: usi
     let ctx = e.obj("android/content/Context", act.clazz, "getApplicationContext", "()Landroid/content/Context;", &[]);
     boot(&e, ctx.unwrap_or(act.clazz));
     e.scope(|| sys::window(&e, act.clazz));
+    e.scope(|| crate::alarm::opened(&e, act.clazz));
 
     let cb = &mut *act.callbacks;
     cb.onResume = Some(on_resume);
@@ -307,16 +308,26 @@ unsafe fn motion(ev: P) {
 // ---- Java'dan çağrılan yöntemler ---------------------------------------------
 
 #[no_mangle]
-pub extern "system" fn Java_com_rumer_winkaroid_Main_onNewIntent(_: *mut jni_sys::JNIEnv, _: Obj, _: Obj) {
+pub extern "system" fn Java_com_rumer_winkaroid_Main_onNewIntent(env: *mut jni_sys::JNIEnv, this: Obj, intent: Obj) {
+    let e = Env(env);
+    if e.text("android/content/Intent", intent, "getAction", "()Ljava/lang/String;", &[]).as_deref() == Some(crate::alarm::SHOW) {
+        return e.scope(|| crate::alarm::opened(&e, this));
+    }
     store::render(Msg::Ui(Event::Home));
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Java_com_rumer_winkaroid_Receiver_onReceive(env: *mut jni_sys::JNIEnv, _: Obj, _: Obj, intent: Obj) {
-    let e = Env(env);
+pub unsafe extern "system" fn Java_com_rumer_winkaroid_Receiver_onReceive(env: *mut jni_sys::JNIEnv, _: Obj, ctx: Obj, intent: Obj) {
+    let e = crate::alarm::wake_process(env, ctx);
     let action = e.text("android/content/Intent", intent, "getAction", "()Ljava/lang/String;", &[]).unwrap_or_default();
     if action == sys::installed_action() {
         return e.scope(|| sys::installed(&e, intent));
+    }
+    if e.scope(|| crate::alarm::received(&e, &action) || crate::radio::received(&e, &action)) {
+        return;
+    }
+    if action == crate::perm::PLACE {
+        return e.scope(|| crate::perm::located(&e, intent));
     }
     if action.contains("LOCALE") {
         store::work(Task::Locale);
@@ -333,6 +344,12 @@ pub unsafe extern "system" fn Java_com_rumer_winkaroid_Main_onActivityResult(
     let e = Env(env);
     if request == crate::web::PICK_FILE {
         return e.scope(|| crate::web::picked(&e, result, data));
+    }
+    if request == crate::alarm::PICK_TONE {
+        if result == OK && !data.is_null() {
+            e.scope(|| crate::alarm::toned(&e, data));
+        }
+        return;
     }
     if request == crate::media::ASK {
         return crate::media::again();

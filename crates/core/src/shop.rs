@@ -34,6 +34,10 @@ pub struct Shop {
     pub busy: Option<String>,
     pub err: String,
     due: i64,
+    /// Kendiliğinden güncelleme: sıradakiler, son bakış, liste bunun için mi istendi
+    queue: Vec<String>,
+    looked: i64,
+    quiet: bool,
     /// Açılışta kaldırılan karoların yeri kapatılacak
     pub cleaned: bool,
     /// Kaldırma düğmesine bir kez basıldı
@@ -59,6 +63,8 @@ fn list(s: &str) -> Option<Vec<Card>> {
 impl App {
     pub(crate) fn restore_shop(&mut self, read: &dyn Fn(&str) -> Option<String>) {
         let some = |n: &str| read(n).filter(|s| !s.is_empty());
+        self.restore_boards(read);
+        self.shop.looked = some("magaza-bakis").and_then(|s| s.strip_prefix(concat!(env!("CARGO_PKG_VERSION"), " "))?.trim().parse().ok()).unwrap_or(0);
         self.shop.cards = some("katalog").and_then(|s| list(&s)).unwrap_or_default();
         for id in some("magaza").unwrap_or_default().split_whitespace() {
             if RETIRED.contains(&id) {
@@ -102,7 +108,7 @@ impl App {
         v
     }
     pub fn mini_card(&self, id: &str) -> Option<&Card> {
-        let id = id.strip_prefix(crate::mini::MINI)?;
+        let id = crate::live::mini_id(id)?.0;
         self.shop.have.iter().chain(&self.shop.cards).find(|c| c.id == id)
     }
     fn shop_ids(&mut self) {
@@ -128,11 +134,32 @@ impl App {
         let v = self.shop.cards.iter().find(|c| c.id == self.shop.pick).map(|c| (0..c.shots).map(|k| shot(c, k)).collect()).unwrap_or_default();
         self.want_pictures(v);
     }
+    /// Yüklü uygulamaların yenisi var mı: altı saatte bir ve WinKaroid güncellenince
+    pub(crate) fn tend_shop(&mut self, now: i64) {
+        if !self.cfg.auto_apps || self.shop.have.is_empty() || self.shop.busy.is_some() {
+            return;
+        }
+        if let Some(id) = self.shop.queue.pop() {
+            // Açık olan uygulama elinden alınmaz; bir sonraki bakışta güncellenir.
+            if !self.mini.borrow().as_ref().is_some_and(|r| r.id == id) {
+                self.shop.quiet = true;
+                self.shop_fetch(id);
+            }
+        } else if now - self.shop.looked > 6 * HOUR && !self.shop.wait && self.live.net.up {
+            self.shop.looked = now;
+            self.shop.quiet = true;
+            self.actions.push(Action::Save("magaza-bakis", format!("{} {now}", env!("CARGO_PKG_VERSION"))));
+            self.shop_load();
+        }
+    }
     pub(crate) fn shop_get(&mut self) {
+        let id = self.shop.pick.clone();
+        self.shop_fetch(id);
+    }
+    fn shop_fetch(&mut self, id: String) {
         if self.shop.busy.is_some() {
             return;
         }
-        let id = self.shop.pick.clone();
         self.shop.err.clear();
         self.actions.push(Action::Http(Req { tag: NET_PACK, url: format!("{}/{id}.wka", base()), ..Req::default() }));
         self.shop.busy = Some(id);
@@ -143,6 +170,9 @@ impl App {
             match body.map(|b| (list(&b), b)) {
                 Ok((Some(v), b)) => {
                     self.shop.cards = v;
+                    if std::mem::take(&mut self.shop.quiet) {
+                        self.shop.queue = self.shop.have.iter().filter(|h| self.shop_state(&h.id) == 2).map(|h| h.id.clone()).collect();
+                    }
                     self.shop.due = self.clock.epoch_ms + HOUR;
                     self.actions.push(Action::Save("katalog", b));
                 }
@@ -153,8 +183,10 @@ impl App {
             return;
         }
         let Some(id) = self.shop.busy.take() else { return };
+        let quiet = std::mem::take(&mut self.shop.quiet);
         let pack = match body {
             Ok(b) => b,
+            Err(_) if quiet => return,
             Err(e) => return self.shop.err = crate::feed::explain(&e),
         };
         let card = match open_pack(&pack) {
@@ -191,9 +223,13 @@ impl App {
         for k in ["uyg", "veri"] {
             self.actions.push(Action::Save(file(k, &id), String::new()));
         }
+        if id == "saat" {
+            self.actions.push(Action::Alarms(String::new()));
+        }
+        self.drop_boards(&id);
         // Ana sayfadaki karoları da gider.
         let app = format!("{}{id}", crate::mini::MINI);
-        let gone: Vec<u32> = self.tiles.iter().chain(self.tiles.iter().filter_map(|t| t.kids()).flatten()).filter(|t| t.app() == Some(app.as_str())).map(|t| t.uid).collect();
+        let gone: Vec<u32> = self.tiles.iter().chain(self.tiles.iter().filter_map(|t| t.kids()).flatten()).filter(|t| t.app().is_some_and(|x| x == app || x.strip_prefix(app.as_str()).is_some_and(|r| r.starts_with(':')))).map(|t| t.uid).collect();
         for u in gone {
             self.unpin(u);
         }
@@ -412,10 +448,12 @@ fn goods(u: &mut Ui, cv: &mut Canvas) {
         // Gittiği yerler açıkça yazılır.
         hosts = format!("{} {}. {}", l("Yalnız şu sunuculara bağlanır:", "It connects only to:"), c.hosts.join(", "), match (c.audio, c.city) {
             (true, _) => l("Seçtiğin radyonun yayınını da çalar. Dosyalarını, kişilerini ve konumunu göremez.", "It also plays the station you pick. It cannot see your files, contacts or location."),
-            (_, true) => l("WinKaroid'de seçtiğin şehri bilir; telefonun konumuna bakmaz. Dosyalarını ve kişilerini göremez.", "It knows the city you picked in WinKaroid, not your phone's location. It cannot see your files or contacts."),
+            (_, true) => l("İzin verirsen yaklaşık konumunu kullanır; tahmin için bu servise yalnız koordinat gider. Dosyalarını ve kişilerini göremez.", "If you allow it, it uses your approximate location; only the coordinates go to that service for the forecast. It cannot see your files or contacts."),
             _ => l("Dosyalarını, kişilerini ve konumunu göremez.", "It cannot see your files, contacts or location."),
         });
         &hosts
+    } else if c.editor {
+        l("Yalnız yazdıklarına ve senin seçtiğin resimlere. İnternete, dosyalarına, kişilerine ve bildirimlerine erişemez.", "Only what you write and the pictures you pick. No internet, files, contacts or notifications.")
     } else if c.rates {
         l("Yalnız döviz kurlarına; onu da WinKaroid alıp verir. İnternete, dosyalarına, kişilerine ve bildirimlerine erişemez.", "Only exchange rates, which WinKaroid fetches for it. No internet, files, contacts or notifications.")
     } else {

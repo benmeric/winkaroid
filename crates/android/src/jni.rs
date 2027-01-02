@@ -43,6 +43,9 @@ pub fn l(v: Obj) -> jvalue {
 pub fn f(v: f32) -> jvalue {
     jvalue { f: v }
 }
+pub fn d(v: f64) -> jvalue {
+    jvalue { d: v }
+}
 pub fn z(v: bool) -> jvalue {
     jvalue { z: v as u8 }
 }
@@ -130,6 +133,7 @@ impl Env {
                 b'Z' => jvalue { z: raw!(self, CallBooleanMethodA, obj, m, a) },
                 b'I' => i(raw!(self, CallIntMethodA, obj, m, a)),
                 b'J' => j(raw!(self, CallLongMethodA, obj, m, a)),
+                b'D' => jvalue { d: raw!(self, CallDoubleMethodA, obj, m, a) },
                 b'L' | b'[' => l(raw!(self, CallObjectMethodA, obj, m, a)),
                 _ => return None,
             };
@@ -147,6 +151,29 @@ impl Env {
             }
             let r = raw!(self, CallStaticObjectMethodA, c, m, args.as_ptr());
             (!self.failed(name) && !r.is_null()).then_some(r)
+        }
+    }
+
+    pub fn static_bool(&self, class: &str, name: &str, sig: &str, args: &[jvalue]) -> bool {
+        let (Some(c), Ok(n), Ok(s)) = (self.class(class), CString::new(name), CString::new(sig)) else { return false };
+        unsafe {
+            let m = raw!(self, GetStaticMethodID, c, n.as_ptr(), s.as_ptr());
+            if self.failed(name) || m.is_null() {
+                return false;
+            }
+            let r = raw!(self, CallStaticBooleanMethodA, c, m, args.as_ptr());
+            !self.failed(name) && r != 0
+        }
+    }
+    pub fn static_int(&self, class: &str, name: &str) -> Option<i32> {
+        let c = self.class(class)?;
+        let n = CString::new(name).ok()?;
+        unsafe {
+            let f = raw!(self, GetStaticFieldID, c, n.as_ptr(), c"I".as_ptr());
+            if self.failed(name) || f.is_null() {
+                return None;
+            }
+            Some(raw!(self, GetStaticIntField, c, f))
         }
     }
 
@@ -216,6 +243,9 @@ impl Env {
     }
     pub fn bool(&self, class: &str, o: Obj, name: &str, sig: &str, args: &[jvalue]) -> bool {
         self.call(class, o, name, sig, args).is_some_and(|v| unsafe { v.z != 0 })
+    }
+    pub fn double(&self, class: &str, o: Obj, name: &str, sig: &str, args: &[jvalue]) -> Option<f64> {
+        self.call(class, o, name, sig, args).map(|v| unsafe { v.d })
     }
     /// CharSequence ya da String döndüren yöntemler için.
     pub fn text(&self, class: &str, o: Obj, name: &str, sig: &str, args: &[jvalue]) -> Option<String> {

@@ -710,7 +710,7 @@ impl App {
     }
     pub(crate) fn more_tap(&mut self, w: W, t: &Tile) {
         match w {
-            W::Prayer | W::PrayerLeft if self.city.is_none() => self.ask(crate::app::Ask::City, String::new()),
+            W::Prayer | W::PrayerLeft if self.city.is_none() => self.need_city(),
             W::Prayer | W::PrayerLeft | W::Special => self.open(crate::app::Page::Tile(t.uid)),
             W::Games => match self.games().get(self.step(t, self.games().len())).map(|g| g.url.clone()) {
                 Some(u) => self.web(u),
@@ -726,8 +726,11 @@ impl App {
             },
             W::Coins => self.hurry_more(3),
             W::Gold => [7, 10].into_iter().for_each(|k| self.hurry_more(k)),
-            W::AirQ if self.city.is_none() => self.ask(crate::app::Ask::City, String::new()),
-            W::AirQ => self.hurry_more(6),
+            W::AirQ if self.city.is_none() => self.need_city(),
+            W::AirQ => {
+                self.hurry_more(6);
+                self.launch_ours("hava", crate::app::Hit::Tile(t.uid));
+            }
             W::OnThisDay | W::Trend => {
                 let (v, k) = if w == W::Trend { (&self.live.more.trend, 9) } else { (&self.live.more.day, 8) };
                 match v.get(self.step(t, v.len())).map(|p| p.link.clone()).filter(|u| !u.is_empty()) {

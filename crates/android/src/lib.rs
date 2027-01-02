@@ -4,10 +4,12 @@
 #![allow(clippy::missing_safety_doc)]
 
 mod activity;
+mod alarm;
 mod ffi;
 mod host;
 mod jni;
 mod media;
+mod perm;
 mod radio;
 mod render;
 mod store;

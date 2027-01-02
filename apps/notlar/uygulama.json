@@ -1,7 +1,7 @@
 {
 "id": "notlar",
-"ver": "1.0.0",
-"api": 4,
+"ver": "2.0.0",
+"api": 5,
 "by": "WinKaroid",
 "kind": "app",
 "web": false,
@@ -10,14 +10,15 @@
 "icon": "p 20 10 66 10 80 24 80 90 20 90;P 66 10 66 24 80 24;L 31 38 69 38 5;L 31 52 69 52 5;L 31 66 55 66 5",
 "tr": {
 "name": "Notlar",
-"short": "Renkli notlar, yapılacaklar ve madde listeleri.",
-"long": "Her not bir karodur: yazı, yapılacak ve madde satırları ekle, bitenleri işaretle. Önemli notu üste sabitle, renk ver, ara.\n\nNotlar yalnız telefonunda durur; paylaş dersen seçtiğin uygulamaya gider. Son sildiğin not geri alınabilir.",
-"news": "İlk sürüm."
+"short": "Sınırsız yazı, yapılacaklar, resim; her not ana ekrana karo olur.",
+"long": "Tam sayfa düzenleyicide istediğin kadar yaz: başlık, kalın, liste, yapılacak, alıntı, fosforlu kalem, renkli yazı, resim.\n\n16 kağıt rengi, çizgili, kareli ve noktalı kağıt, 4 yazı tipi, 6 yazı boyu. Notları klasörle, sabitle, ara; silineni geri al.\n\nİstediğin notu ana ekrana karo olarak ekle, dokununca o not açılır. Notlar yalnız telefonunda durur, düzenleyici internete bağlanamaz.",
+"news": "Baştan yazıldı: tam sayfa düzenleyici, biçimler, resim, kağıtlar, klasörler, ana ekran karosu. Eski notların korunur."
 },
 "en": {
 "name": "Notes",
-"short": "Colourful notes, to-dos and bullet lists.",
-"long": "Every note is a tile: add text, to-dos and bullets, and tick off what is done. Pin what matters, give it a colour, search.\n\nNotes stay on your phone; they go to another app only when you share them. The last deleted note can be restored.",
-"news": "First release."
-}
+"short": "Write as much as you like, with to-dos and pictures. Any note can be a home tile.",
+"long": "A full-page editor with no length limit: headings, bold, lists, to-dos, quotes, highlighter, coloured text and pictures.\n\n16 paper colours, lined, grid and dotted paper, 4 fonts and 6 text sizes. File notes in folders, pin them, search them and restore deleted ones.\n\nPut any note on the home screen as a tile; tap it and that note opens. Notes stay on your phone and the editor cannot reach the internet.",
+"news": "Rewritten: full-page editor, formatting, pictures, papers, folders and home tiles. Your old notes are kept."
+},
+"editor": true
 }

@@ -40,6 +40,9 @@ pub enum Task {
     /// Uygulamanın uzun basınca çıkan kısayolları
     Shortcuts(String),
     NetTest,
+    Locate,
+    /// Yeni konum (derecenin on binde biri)
+    Place(i64, i64),
     Media(karo_core::mini::MediaCmd),
 }
 
@@ -1009,6 +1012,7 @@ pub fn run(rx: Receiver<Task>) {
                     phone(&e);
                     device(&e);
                     receiver(&e);
+                    crate::alarm::arm(&e);
                     st.refresh(&e);
                     defaults(&e);
                     st.status(&e);
@@ -1040,6 +1044,10 @@ pub fn run(rx: Receiver<Task>) {
                 }
                 Task::Picked(many, uris) => st.picked(&e, many, &uris),
                 Task::Notifs => notifs(&e),
+                Task::Locate => {
+                    crate::perm::locate(&e);
+                }
+                Task::Place(a, b) => crate::perm::name(&e, a as f64 / 1e4, b as f64 / 1e4),
                 Task::Media(c) => crate::media::work(&e, c),
             });
         }
@@ -1219,6 +1227,10 @@ impl State {
     }
 
     fn status(&mut self, e: &Env) {
+        ui(Event::Perms(e.scope(|| crate::perm::state(e))));
+        if let Some(c) = e.scope(|| crate::perm::country(e)) {
+            ui(Event::Country(c));
+        }
         if let Some(b) = is_default(e) {
             ui(Event::IsDefault(b));
         }
@@ -1446,7 +1458,7 @@ fn receiver(e: &Env) -> Option<()> {
     let r = e.obj("java/lang/Class", c, "newInstance", "()Ljava/lang/Object;", &[])?;
     let groups: [(&[&str], bool); 2] = [
         (&["android.intent.action.PACKAGE_ADDED", "android.intent.action.PACKAGE_REMOVED", "android.intent.action.PACKAGE_CHANGED"], true),
-        (&["android.intent.action.LOCALE_CHANGED", "android.intent.action.ACTION_POWER_CONNECTED", "android.intent.action.ACTION_POWER_DISCONNECTED"], false),
+        (&["android.intent.action.LOCALE_CHANGED", "android.intent.action.ACTION_POWER_CONNECTED", "android.intent.action.ACTION_POWER_DISCONNECTED", "android.media.AUDIO_BECOMING_NOISY"], false),
     ];
     for (acts, scheme) in groups {
         let f = e.new(F, "()V", &[])?;

@@ -193,6 +193,10 @@ settings! {
     bool nav = true, 0.0;
     bool hour12 = false, 0.0;
     bool fahrenheit = false, 0.0;
+    // İzin varsa hava, bulunulan yere göre
+    bool auto_place = true, 0.0;
+    // Mağaza uygulamaları kendiliğinden güncellensin
+    bool auto_apps = true, 0.0;
     // Uygulama menüsü: 0 = liste, 1 = sık liste, 2 = ızgara, 3 = kartlar
     u8 menu = 0, 3.0;
     // Sıra: 0 = A-Z, 1 = gruplar, 2 = çok kullanılan, 3 = yeni

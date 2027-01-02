@@ -16,7 +16,7 @@
 
 Windows Phone'un karolarını çok seviyordum ama Android'den de vazgeçemiyordum, ikisini birleştirdim. WinKaroid, Rust ile yazılmış bir
 ana ekran: dönen ve olan biteni gösteren karolar, bir kaydırma uzakta uygulama listesi ve tek karoya kadar değiştirilebilen
-bir görünüm. Uygulamanın tamamı yaklaşık 6,7 MB. Reklam yok, hesap yok, kilitli özellik yok.
+bir görünüm. Uygulamanın tamamı yaklaşık 6,9 MB. Reklam yok, hesap yok, kilitli özellik yok.
 
 <p align="center"><img src="docs/demo.webp" alt="Dönen karolar, değişen temalar, uygulama listesi ve sol sayfa" width="300"></p>
 
@@ -24,7 +24,7 @@ bir görünüm. Uygulamanın tamamı yaklaşık 6,7 MB. Reklam yok, hesap yok, k
 <img src="docs/customise.jpg" alt="Karo düzenleme, galeri ve renk düzenleri" width="100%">
 
 ## Mağaza
-<img src="docs/store.jpg" alt="Mağaza, İnternet, Hava Durumu ve Radyo" width="100%">
+<img src="docs/store.jpg" alt="Mağaza, Hava Durumu, Notlar ve Radyo" width="100%">
 
 Lumia günlerindeki mağaza geri döndü; içinde Rust ile yazılmış küçük uygulamalar var. Bunlar **APK değildir**: her biri imzalı bir
 WebAssembly paketidir ve WinKaroid'in içinde çalışır. Dosyalarını, kişilerini ve bildirimlerini göremez; internete ve fotoğraflarına ancak mağaza
@@ -33,10 +33,13 @@ sayfasında yazıyorsa erişir.
 - **İnternet**: Windows Phone havasında, iz bırakmayan tarayıcı. Sık kullanılan siteler karolarda, adres çubuğu altta, 8 sekmeye kadar küçük resimli sekmeler. Eklentileri içindedir: reklam engelleyici, çerez sorularını gizleme, koyu sayfalar, veri tasarrufu ve diğerleri; ayrıca okuma görünümü ve çeviri. Kırmızı düğme her şeyi siler. Sayfaları Android'in WebView'i çizer. Yerleşik VPN yoktur: WinKaroid'in sunucusu olmadığından telefonun kendi VPN'ini gösterir ve ayarını açar.
 - **Fotoğraflar**: aylara ve albümlere ayrılmış karolar, iki parmakla büyütme, kopya üzerinde kırpma, çevirme, ışık, renk ve filtreler. İzni ilk açılışta Android sorar. İnternete çıkamaz.
 - **Hesap Makinesi**: standart, bilimsel ve programcı tuşları, geçmiş, birim ve para çevirici.
-- **Hava Durumu**: 8 şehre kadar şimdi, saatlik ve 10 günlük tahmin; zemin gökyüzüne göre değişir.
-- **Radyo**: Lumia'nın FM göstergesiyle internet radyoları; ülke, tür, arama ve sevilenler.
-- **Saat**: sayı tekerlekli alarm, dünya saatleri, kronometre, geri sayım. Alarmı telefonun kendi saat uygulaması çalar.
-- **Notlar**: renkli karolarda yazı, yapılacak ve maddeler. Notlar telefonda kalır.
+- **Hava Durumu**: bulunduğun yerde açılır; 14 gün saat saat, hava kalitesi, polen, güneş ve ay. Hava kutuları bunu açar.
+- **Radyo**: ülkenin radyolarıyla başlar; Lumia'nın FM göstergesi, 60 ülke, 20 tür, sevilenler. Ekran kapalıyken de çalar.
+- **Saat**: kendi alarmını çalar; tam ekran, kilit ekranının üstünde, tekrar günleri ve istediğin sesle. Dünya saatleri, turlu kronometre, birden çok geri sayım.
+- **Notlar**: uzunluk sınırı olmayan tam sayfa düzenleyici; başlık, yapılacak, resim, 16 kağıt, klasör. Her not ana ekranda karo olabilir. Notlar telefonda kalır.
+
+Yüklenince telefonun kendi uygulamalarının yerine geçerler; **Ayarlar > uygulamalarım** sayfasından değişir. İzinler hepsi için bir kez,
+**Ayarlar > izinler ve sistem** sayfasından verilir.
 
 ## Pil
 WinKaroid yalnız bir şey hareket ederken çizer. **Tasarruf modunda** karolar durur, efektler ve arka plan yenilemeleri kapanır, saatlerde
@@ -88,11 +91,11 @@ her şeyi metin olarak yedekleme (ayarlar > hazır düzenler > yedek).
 ## İnternet
 WinKaroid'in kendi sunucusu yoktur. Bağlandığı yerler:
 
-- Hava ve şehir arama: `api.open-meteo.com`, `geocoding-api.open-meteo.com`; yanıt vermezse `api.met.no`. Yalnız seçilen şehrin koordinatı gider.
+- Hava ve şehir arama: `api.open-meteo.com`, `geocoding-api.open-meteo.com`; yanıt vermezse `api.met.no`. Yalnız koordinat gider: seçilen şehrinki ya da izin verirsen yaklaşık konumun (1 km'ye yuvarlanır). Yer adı Android'den gelir.
 - Güncelleme: `api.github.com` (yaklaşık 12 saatte bir) ve yalnız sen istersen `github.com` indirmesi; hakkında sayfası açılınca bağış adresi için `raw.githubusercontent.com`
 - Mağaza: liste ve paketler bu depodan, `raw.githubusercontent.com` üzerinden; yalnız mağazayı açınca ya da uygulama yükleyince
 - İnternet: açtığın sayfalar, istersen Google Çeviri, ve seçtiğin arama motoru (değiştirmezsen DuckDuckGo). Android'in WebView'i adresleri Google Güvenli Tarama ile denetleyebilir
-- Radyo: liste `*.api.radio-browser.info` adresinden gelir, açtığın istasyonun dinlenme sayısı da oraya bildirilir. Ses doğrudan istasyondan gelir.
+- Radyo: liste `*.api.radio-browser.info` adresinden gelir, açtığın istasyonun dinlenme sayısı da oraya bildirilir. Ses doğrudan istasyondan gelir; bazı yayınlar şifresizdir. Şifresiz olan tek trafik budur.
 - Kurlar: `api.frankfurter.dev`
 - Haberler: sol sayfa açılınca ya da manşet kutusu eklenmişse, ayarlarda açık olan kaynakların RSS adresleri ve haber resimleri
 - Depremler: `servisnet.afad.gov.tr` (sol sayfadaki kart ya da deprem kutusu açıksa)

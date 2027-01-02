@@ -632,7 +632,7 @@ impl App {
     pub(crate) fn web(&mut self, url: String) {
         // Tarayıcı olarak kendi uygulamamız seçildiyse adres orada açılır.
         let id = self.real(&format!("{}tarayici", crate::kinds::ROLE)).to_string();
-        if let (Some(x), true, false) = (id.strip_prefix(crate::mini::MINI), url.starts_with("https://"), self.in_mini()) {
+        if let (Some((x, _)), true, false) = (crate::live::mini_id(&id), url.starts_with("https://"), self.in_mini()) {
             self.open_mini(&x.to_string());
             if self.in_mini() {
                 self.mini_web(crate::mini::WebNews { kind: 14, n: 0, text: url });
@@ -640,7 +640,7 @@ impl App {
                 return;
             }
         }
-        let own = self.roles.iter().find(|r| ROLES[*r.0].0 == Kind::Browser).map(|r| package(r.1).to_string());
+        let own = self.roles.iter().find(|r| ROLES[*r.0].0 == Kind::Browser && !r.1.starts_with(crate::mini::MINI) && *r.1 != "-").map(|r| package(r.1).to_string());
         self.actions.push(Action::OpenUrl(url, own));
     }
     pub(crate) fn search_web(&mut self, q: &str) {
@@ -811,12 +811,13 @@ impl App {
             0 => self.ask(Ask::Web, String::new()),
             1 if self.service().is_none() => self.open(Page::Ai),
             1 => self.ask(Ask::Ai(0, W::AiAsk), String::new()),
-            2 if self.city.is_none() => self.ask(Ask::City, String::new()),
+            2 if self.city.is_none() => self.need_city(),
             2 if self.cut_off() => self.open(Page::Net),
             2 => {
                 self.haptic();
                 self.live.tries[0] = 0;
                 self.due[0] = self.due[0].min(self.clock.epoch_ms);
+                self.launch_ours("hava", Hit::Page);
             }
             3 => self.launch(&format!("{}takvim", crate::kinds::ROLE), hit),
             5 => self.due[1] = 0,

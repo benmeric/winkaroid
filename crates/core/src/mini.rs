@@ -11,7 +11,7 @@ use wasmi::{Caller, Config, Engine, Extern, Linker, Module, Store, StoreLimits, 
 pub const MINI: &str = "karo:u:";
 pub const SHOP: &str = "karo:magaza";
 /// Kit sürümü; daha yenisini isteyen uygulama kurulmaz.
-pub const API: u32 = 4;
+pub const API: u32 = 5;
 /// Mağaza uygulamalarının internet istekleri (aynı anda en çok dört)
 pub const NET_MINI: u8 = 24;
 pub const NET_MINI_END: u8 = 27;
@@ -25,6 +25,8 @@ const PUBLIC: [u8; 32] = *include_bytes!("../assets/magaza.pub");
 const FUEL: u64 = 120_000_000;
 const MEMORY: usize = 32 << 20;
 const KV_MAX: usize = 256 << 10;
+/// Not düzenleyen uygulamanın deposu
+const KV_NOTES: usize = 6 << 20;
 
 /// Mağazadaki bir uygulamanın tanıtımı; paketin içinde de aynısı durur.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,6 +50,8 @@ pub struct Card {
     pub audio: bool,
     /// Seçili şehri bilir
     pub city: bool,
+    /// Yazı düzenleyici sayfası açar (ağa bağlanamaz)
+    pub editor: bool,
     pub color: Color,
     pub icon: String,
     pub api: u32,
@@ -70,7 +74,7 @@ impl Card {
         let n = |k: &str| j.get(k).and_then(Json::num).unwrap_or(0.0) as u32;
         let c = Card {
             id, ver: crate::update::version(&t("ver"))?, name: both(j, "name", 24), short: both(j, "short", 90), long: both(j, "long", 1200),
-            news: both(j, "news", 400), by: t("by").chars().take(40).collect(), game: t("kind") == "game", web: yes("web"), photos: yes("photos"), rates: yes("rates"), audio: yes("audio"), city: yes("city"),
+            news: both(j, "news", 400), by: t("by").chars().take(40).collect(), game: t("kind") == "game", web: yes("web"), photos: yes("photos"), rates: yes("rates"), audio: yes("audio"), city: yes("city"), editor: yes("editor"),
             hosts: j.get("hosts").map(|h| h.list().iter().filter_map(Json::text).map(String::from).take(8).collect()).unwrap_or_default(),
             color: Color::hex(u32::from_str_radix(&t("color"), 16).unwrap_or(0x5a6773)), icon: t("icon"), api: n("api").max(1), shots: n("shots").min(6) as u8, size: n("size"),
         };
@@ -162,6 +166,10 @@ pub enum WebCmd {
     Tab(u32),
     Close(u32),
     Share(String),
+    /// Ağa kapalı düzenleme sayfası (HTML)
+    Edit(String),
+    /// Klavyeyi aç
+    Keys,
     /// Sayfada çalışacak betik (yalnız imzalı uygulamanın kendi metni)
     Script(String),
     /// Öndeki sayfanın küçük resmi, verilen yere
@@ -199,7 +207,13 @@ pub enum Alarm {
 }
 enum Out {
     Fetch(u32, String),
-    Radio(String),
+    Radio(String, String),
+    Alarms(String),
+    Tone(String),
+    Board(String, crate::live::Board),
+    Pin(String),
+    Permit(u32),
+    Locate,
     Alarm(Alarm),
     Share(String),
     Haptic,
@@ -216,17 +230,20 @@ struct Host {
     /// Yalnız `wk_frame` sürerken geçerli tuval adresi, yoksa 0
     cv: usize,
     s: f32,
-    num: [f64; 14],
+    num: [f64; 18],
     seed: u64,
     out: Vec<Out>,
     wake: f32,
     kv: BTreeMap<String, String>,
     dirty: bool,
     web: bool,
+    editor: bool,
     photos: bool,
+    country: String,
     hosts: Vec<String>,
     audio: bool,
     city: String,
+    has_city: bool,
     rates: String,
     clips: u32,
     drawn: u32,
@@ -255,7 +272,7 @@ fn rgba(c: u32) -> Color {
 type C<'a> = Caller<'a, Host>;
 fn bytes(c: &C, p: u32, n: u32) -> Vec<u8> {
     let Some(Extern::Memory(m)) = c.get_export("memory") else { return vec![] };
-    let (p, n) = (p as usize, (n as usize).min(KV_MAX));
+    let (p, n) = (p as usize, (n as usize).min(KV_NOTES));
     m.data(c).get(p..p.saturating_add(n)).unwrap_or(&[]).to_vec()
 }
 fn words(c: &C, p: u32, n: u32) -> String {
@@ -384,7 +401,8 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
         let (k, v) = (words(&c, k, kn.min(64)), String::from_utf8_lossy(&bytes(&c, p, n)).into_owned());
         let h = c.data_mut();
         let used: usize = h.kv.iter().filter(|x| *x.0 != k).map(|x| x.0.len() + x.1.len()).sum();
-        if used + k.len() + v.len() <= KV_MAX && h.kv.get(&k) != Some(&v) {
+        let cap = if h.editor { KV_NOTES } else { KV_MAX };
+        if used + k.len() + v.len() <= cap && h.kv.get(&k) != Some(&v) {
             h.kv.insert(k, v);
             h.dirty = true;
         }
@@ -412,8 +430,47 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
     l.func_wrap(M, "radio", |c: C, p: u32, n: u32| {
         let u = line(&c, p, n);
         if c.data().audio && (u.is_empty() || u.starts_with("https://")) {
-            push(c, Out::Radio(u));
+            push(c, Out::Radio(u, String::new()));
         }
+    })?;
+    // Adresler satır satır: biri açılmazsa sıradaki denenir.
+    l.func_wrap(M, "station", |c: C, p: u32, n: u32, t: u32, tn: u32| {
+        let (u, t) = (words(&c, p, n.min(6000)), line(&c, t, tn.min(200)));
+        if c.data().audio && u.lines().all(|u| u.starts_with("https://") || u.starts_with("http://")) {
+            push(c, Out::Radio(u, t));
+        }
+    })?;
+    l.func_wrap(M, "alarms", |c: C, p: u32, n: u32| {
+        let s = String::from_utf8_lossy(&bytes(&c, p, n.min(20_000))).into_owned();
+        push(c, Out::Alarms(s))
+    })?;
+    l.func_wrap(M, "tone", |c: C, p: u32, n: u32| {
+        let s = line(&c, p, n);
+        push(c, Out::Tone(s))
+    })?;
+    // Ana sayfadaki karonun yazısı; boşsa karo eski hâline döner.
+    l.func_wrap(M, "board", |c: C, k: u32, kn: u32, color: u32, p: u32, n: u32| {
+        let k: String = line(&c, k, kn.min(24)).chars().filter(char::is_ascii_alphanumeric).collect();
+        let s = words(&c, p, n.min(2000));
+        let (title, text) = s.split_once('\n').unwrap_or((&s, ""));
+        let b = crate::live::Board { color: (color > 0).then_some(rgba(color)), title: title.chars().take(80).collect(), text: text.chars().take(600).collect() };
+        push(c, Out::Board(k, b))
+    })?;
+    l.func_wrap(M, "pin", |c: C, k: u32, kn: u32| {
+        let k: String = line(&c, k, kn.min(24)).chars().filter(char::is_ascii_alphanumeric).collect();
+        push(c, Out::Pin(k))
+    })?;
+    l.func_wrap(M, "permit", |c: C, b: u32| push(c, Out::Permit(b & crate::app::perm::ALL)))?;
+    l.func_wrap(M, "locate", |c: C| {
+        if c.data().has_city {
+            push(c, Out::Locate);
+        }
+    })?;
+    // İki harfli ülke kodu ya da boş
+    l.func_wrap(M, "country", |mut c: C, p: u32, cap: u32| -> i32 {
+        let s = c.data().country.clone();
+        let Some(Extern::Memory(m)) = c.get_export("memory") else { return 0 };
+        if s.len() > cap as usize || m.write(&mut c, p as usize, s.as_bytes()).is_err() { 0 } else { s.len() as i32 }
     })?;
     l.func_wrap(M, "alarm", |c: C, k: u32, a: u32, b: u32, p: u32, n: u32| {
         let t = line(&c, p, n.min(120));
@@ -482,8 +539,9 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
         push(c, Out::Media(o))
     })?;
     l.func_wrap(M, "web", |c: C, k: u32, p: u32, n: u32, x: f32, y: f32, w: f32, h: f32| {
-        // İzni olmayan uygulamanın isteği yok sayılır.
-        if !c.data().web {
+        // İzni olmayan uygulamanın isteği yok sayılır; düzenleyici yalnız kendi sayfasını açar.
+        let editor = c.data().editor && matches!(k, 1 | 2 | 15 | 17 | 18);
+        if !c.data().web && !editor {
             return;
         }
         let t = if k == 8 { words(&c, p, n.min(200)) } else { line(&c, p, n) };
@@ -511,6 +569,11 @@ fn link(l: &mut Linker<Host>) -> Result<(), wasmi::errors::LinkerError> {
                 let s = words(&c, p, n);
                 WebCmd::Script(s)
             }
+            17 if editor => {
+                let s = words(&c, p, n);
+                WebCmd::Edit(s)
+            }
+            18 if editor => WebCmd::Keys,
             16 => WebCmd::Shot(t.parse().unwrap_or(0).min(SLOTS - 1) as u8),
             _ => return,
         };
@@ -523,6 +586,7 @@ pub struct Running {
     pub id: String,
     pub web: bool,
     pub photos: bool,
+    pub editor: bool,
     city: bool,
     store: Store<Host>,
     alloc: TypedFunc<u32, u32>,
@@ -547,7 +611,7 @@ impl Running {
         let e = |x: wasmi::Error| x.to_string();
         let module = Module::new(&engine, code).map_err(e)?;
         let limits = StoreLimitsBuilder::new().memory_size(MEMORY).instances(1).memories(1).tables(2).build();
-        let host = Host { cv: 0, s: 1.0, num: [0.0; 14], seed: seed | 1, out: vec![], wake: f32::MAX, kv, dirty: false, web: card.web, photos: card.photos, rates: String::new(), hosts: card.hosts.clone(), audio: card.audio, city: String::new(), clips: 0, drawn: 0, limits };
+        let host = Host { cv: 0, s: 1.0, num: [0.0; 18], seed: seed | 1, out: vec![], wake: f32::MAX, kv, dirty: false, web: card.web, editor: card.editor, photos: card.photos, country: String::new(), has_city: card.city, rates: String::new(), hosts: card.hosts.clone(), audio: card.audio, city: String::new(), clips: 0, drawn: 0, limits };
         let mut store = Store::new(&engine, host);
         store.limiter(|h| &mut h.limits);
         store.set_fuel(FUEL).map_err(e)?;
@@ -555,7 +619,7 @@ impl Running {
         link(&mut l).map_err(|x| x.to_string())?;
         let i = l.instantiate_and_start(&mut store, &module).map_err(e)?;
         Ok(Running {
-            id: card.id.clone(), web: card.web, photos: card.photos, city: card.city,
+            id: card.id.clone(), web: card.web, photos: card.photos, editor: card.editor, city: card.city,
             alloc: i.get_typed_func(&store, "wk_alloc").map_err(e)?,
             draw: i.get_typed_func(&store, "wk_frame").map_err(e)?,
             touch: i.get_typed_func(&store, "wk_touch").map_err(e)?,
@@ -587,7 +651,7 @@ impl Running {
         Ok((p, s.len() as u32))
     }
     /// Bir kare çizer; `num`: kit'teki sayılar
-    pub fn frame(&mut self, cv: &mut Canvas, s: f32, num: [f64; 14]) {
+    pub fn frame(&mut self, cv: &mut Canvas, s: f32, num: [f64; 18]) {
         cv.save();
         let h = self.store.data_mut();
         (h.cv, h.s, h.num, h.wake, h.clips, h.drawn) = (cv as *mut Canvas as usize, s, num, f32::MAX, 0, 0);
@@ -618,6 +682,14 @@ impl App {
     pub fn mini_dead(&self) -> bool {
         self.mini.borrow().as_ref().is_some_and(|r| r.dead.is_some())
     }
+    /// Uygulamayı ana sayfadaki karosunun gösterdiği yerden açar.
+    pub(crate) fn open_mini_at(&mut self, id: &str, key: &str) {
+        self.open_mini(id);
+        if self.in_mini() && !key.is_empty() {
+            self.mini_tell(35, 0, key.into());
+            self.mini_out();
+        }
+    }
     pub(crate) fn open_mini(&mut self, id: &str) {
         if self.mini.borrow().as_ref().is_some_and(|r| r.id == id && r.dead.is_none()) {
             return self.open(Page::Run);
@@ -640,7 +712,7 @@ impl App {
         self.mini_out();
         let gone = self.mini.get_mut().take();
         if let Some(r) = gone {
-            if r.web {
+            if r.web || r.editor {
                 self.web_erase();
             }
             // Resimlerin belleği geri verilir.
@@ -673,7 +745,11 @@ impl App {
         let num = [
             (self.w / s) as f64, (self.h / s) as f64, (self.top / s) as f64, (self.bottom / s) as f64, self.now, self.clock.epoch_ms as f64, b(self.cfg.dark),
             b(crate::tr::english()), u32::from_be_bytes([acc.0, acc.1, acc.2, 255]) as f64, b(self.saving()), 0.0, b(self.live.net.vpn), self.clock.hour as f64 + self.clock.min as f64 / 60.0, self.radio as f64,
+            b(self.cfg.auto_place && self.placed), self.perms as f64, b(self.cfg.hour12), b(self.cfg.fahrenheit),
         ];
+        if r.store.data().country != self.country {
+            r.store.data_mut().country = self.country.clone();
+        }
         if let (Some(x), true) = (&self.rates, r.store.data().rates.is_empty()) {
             r.store.data_mut().rates = x.per_eur.iter().fold(format!("{};EUR 1", x.date), |a, (k, v)| a + &format!(";{k} {v}"));
         }
@@ -754,7 +830,7 @@ impl App {
         }
     }
     pub(crate) fn mini_web(&mut self, w: WebNews) {
-        if let Some(r) = self.mini.get_mut().as_mut().filter(|r| r.web || r.photos) {
+        if let Some(r) = self.mini.get_mut().as_mut().filter(|r| r.web || r.photos || r.editor) {
             r.run(|r| {
                 let (p, n) = r.give(&w.text)?;
                 r.news.call(&mut r.store, (w.kind, w.n, p, n))
@@ -817,7 +893,31 @@ impl App {
                         }
                     }
                 },
-                Out::Radio(u) => self.actions.push(Action::Radio(u)),
+                Out::Radio(u, t) => self.radio_play(u, t),
+                Out::Alarms(s) => self.actions.push(Action::Alarms(s)),
+                Out::Tone(s) => {
+                    if self.in_mini() {
+                        self.actions.push(Action::PickTone(s));
+                    }
+                }
+                Out::Board(k, b) => self.set_board(&id, &k, b),
+                Out::Pin(k) => {
+                    let app = format!("{MINI}{id}{}{k}", if k.is_empty() { "" } else { ":" });
+                    if self.pinned(&app) {
+                        self.say(crate::tr::l("Zaten ana sayfada", "Already on the home page").into());
+                    } else {
+                        self.place(&app, if k.is_empty() { crate::grid::Size::Medium } else { crate::grid::Size::Wide });
+                        self.save();
+                        self.say(crate::tr::l("Ana sayfaya eklendi", "Added to the home page").into());
+                    }
+                    again = true;
+                }
+                Out::Permit(b) => {
+                    if self.in_mini() {
+                        self.actions.push(Action::Perm(b));
+                    }
+                }
+                Out::Locate => self.use_place(),
                 Out::Alarm(a) => {
                     if self.in_mini() {
                         self.actions.push(Action::Alarm(a));
@@ -843,7 +943,7 @@ impl App {
                     }
                 }
                 Out::Web(c) => {
-                    if matches!(c, WebCmd::Load(_)) {
+                    if matches!(c, WebCmd::Load(_) | WebCmd::Edit(_)) {
                         self.web_dirty(true);
                     }
                     if c == WebCmd::Erase {
@@ -858,7 +958,7 @@ impl App {
     }
     /// Web penceresi yalnız uygulama tam ekranda ve önünde başka bir şey yokken görünür.
     pub(crate) fn mini_place(&mut self) {
-        let clear = self.in_mini() && self.input.is_none() && self.input_a < 0.05 && self.menu.is_none() && !self.paused && self.settings_a > 0.995 && self.turn > 0.995;
+        let clear = self.in_mini() && self.ring.is_none() && self.input.is_none() && self.input_a < 0.05 && self.menu.is_none() && !self.paused && self.settings_a > 0.995 && self.turn > 0.995;
         let want = self.mini.borrow().as_ref().filter(|r| clear && r.dead.is_none()).and_then(|r| r.want);
         if want != self.web_at {
             self.web_at = want;

@@ -18,7 +18,7 @@ const ASK: &str = "Landroid/webkit/WebResourceRequest;";
 const SBN: &str = "Landroid/service/notification/StatusBarNotification;";
 const PUBLIC_NATIVE: u32 = 0x101;
 const PROTECTED_NATIVE: u32 = 0x104;
-const CLASSES: [Class; 6] = [
+const CLASSES: [Class; 7] = [
     Class {
         name: "Lcom/rumer/winkaroid/Listener;",
         sup: "Landroid/service/notification/NotificationListenerService;",
@@ -48,6 +48,17 @@ const CLASSES: [Class; 6] = [
         make: &[],
         methods: &[("onReceive", &["Landroid/content/Context;", "Landroid/content/Intent;"], "V", PUBLIC_NATIVE)],
     },
+    // Alarm çalarken ve radyo açıkken süreci ayakta tutan hizmet
+    Class {
+        name: "Lcom/rumer/winkaroid/Work;",
+        sup: "Landroid/app/Service;",
+        faces: &[],
+        make: &[],
+        methods: &[
+            ("onBind", &["Landroid/content/Intent;"], "Landroid/os/IBinder;", PUBLIC_NATIVE),
+            ("onStartCommand", &["Landroid/content/Intent;", "I", "I"], "I", PUBLIC_NATIVE),
+        ],
+    },
     // Mağazadaki tarayıcı için: Android'in web motorundan haber alan üç sınıf
     Class {
         name: "Lcom/rumer/winkaroid/Web;",
@@ -67,6 +78,7 @@ const CLASSES: [Class; 6] = [
             ("onReceivedIcon", &[WEB, "Landroid/graphics/Bitmap;"], "V", PUBLIC_NATIVE),
             ("onShowCustomView", &["Landroid/view/View;", "Landroid/webkit/WebChromeClient$CustomViewCallback;"], "V", PUBLIC_NATIVE),
             ("onHideCustomView", &[], "V", PUBLIC_NATIVE),
+            ("onJsPrompt", &[WEB, STR, STR, STR, "Landroid/webkit/JsPromptResult;"], "Z", PUBLIC_NATIVE),
             ("onShowFileChooser", &[WEB, "Landroid/webkit/ValueCallback;", "Landroid/webkit/WebChromeClient$FileChooserParams;"], "Z", PUBLIC_NATIVE),
         ],
     },

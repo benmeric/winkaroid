@@ -47,6 +47,14 @@ mod sys {
         pub fn fetch(id: u32, p: *const u8, n: usize);
         pub fn radio(p: *const u8, n: usize);
         pub fn alarm(k: u32, a: u32, b: u32, p: *const u8, n: usize);
+        pub fn station(p: *const u8, n: usize, t: *const u8, tn: usize);
+        pub fn alarms(p: *const u8, n: usize);
+        pub fn tone(p: *const u8, n: usize);
+        pub fn board(k: *const u8, kn: usize, c: u32, p: *const u8, n: usize);
+        pub fn pin(k: *const u8, kn: usize);
+        pub fn permit(bits: u32);
+        pub fn locate();
+        pub fn country(p: *mut u8, cap: usize) -> i32;
         pub fn share(p: *const u8, n: usize);
         pub fn city(p: *mut u8, cap: usize) -> i32;
         pub fn image(slot: u32, x: f32, y: f32, w: f32, h: f32, u0: f32, v0: f32, u1: f32, v1: f32, a: f32);
@@ -143,6 +151,68 @@ pub fn fetch(id: u32, url: &str) {
 /// İnternet yayınını çalar (`""`: durdurur); uygulama kapansa da sürer. Durumu `radio_state`.
 pub fn radio(url: &str) {
     unsafe { sys::radio(url.as_ptr(), url.len()) }
+}
+/// Yayını çalar: satır satır yedek adresler ve istasyonun adı
+pub fn station(urls: &str, name: &str) {
+    unsafe { sys::station(urls.as_ptr(), urls.len(), name.as_ptr(), name.len()) }
+}
+/// WinKaroid'in çalacağı alarmların bütün listesi; biçimi `karo_core::alarms` içinde
+pub fn alarms(list: &str) {
+    unsafe { sys::alarms(list.as_ptr(), list.len()) }
+}
+/// Telefonun ses seçicisi; sonucu `App::live` ile gelir.
+pub fn pick_tone(now: &str) {
+    unsafe { sys::tone(now.as_ptr(), now.len()) }
+}
+/// Ana sayfadaki karonun yazısı. `key` boşsa uygulamanın kendi karosu; `color` 0 ise tema rengi. Yazı boşsa kaldırır.
+pub fn board(key: &str, color: Color, title: &str, text: &str) {
+    let s = if title.is_empty() && text.is_empty() { String::new() } else { format!("{}\n{text}", title.replace('\n', " ")) };
+    unsafe { sys::board(key.as_ptr(), key.len(), color, s.as_ptr(), s.len()) }
+}
+/// Ana sayfaya karo ekler; dokununca `Live::Open(key)` gelir.
+pub fn pin(key: &str) {
+    unsafe { sys::pin(key.as_ptr(), key.len()) }
+}
+/// İzinler: `need` WinKaroid'in izinleridir, bir kez verilir.
+pub mod need {
+    pub const NOTIFY: u32 = 1;
+    pub const OVERLAY: u32 = 2;
+    pub const EXACT: u32 = 4;
+    pub const PLACE: u32 = 8;
+    pub const AWAKE: u32 = 64;
+    pub const FULL: u32 = 128;
+}
+pub fn allowed(bits: u32) -> bool {
+    unsafe { sys::num(15) as u32 & bits == bits }
+}
+pub fn permit(bits: u32) {
+    unsafe { sys::permit(bits) }
+}
+/// Bulunulan yeri ister (izin yoksa sorar); `Live::Place` ile gelir.
+pub fn locate() {
+    unsafe { sys::locate() }
+}
+/// `city()` bulunulan yeri mi gösteriyor
+pub fn here() -> bool {
+    unsafe { sys::num(14) > 0.0 }
+}
+/// İki harfli ülke kodu (ör. "TR")
+pub fn country() -> Option<String> {
+    let mut v = vec![0u8; 8];
+    let n = unsafe { sys::country(v.as_mut_ptr(), v.len()) };
+    v.truncate(n.max(0) as usize);
+    String::from_utf8(v).ok().filter(|s| s.len() == 2)
+}
+/// Kullanıcının WinKaroid'deki seçimleri: 12 saat düzeni, Fahrenhayt
+pub fn half_day() -> bool {
+    unsafe { sys::num(16) > 0.0 }
+}
+pub fn fahrenheit() -> bool {
+    unsafe { sys::num(17) > 0.0 }
+}
+/// Tasarruf modu açık: süs hareketleri çizilmemeli
+pub fn saver() -> bool {
+    unsafe { sys::num(9) > 0.0 }
 }
 /// 0 durdu, 1 bağlanıyor, 2 çalıyor, 3 açılamadı
 pub fn radio_state() -> u32 {
@@ -290,6 +360,13 @@ pub mod web {
     pub fn share(s: &str) {
         cmd(13, s)
     }
+    /// Düzenleme sayfasını açar; ağa bağlanamaz. Sayfa `prompt(başlık, yazı)` ile seslenir: `Live::Page`.
+    pub fn edit(html: &str) {
+        cmd(17, html)
+    }
+    pub fn keys() {
+        cmd(18, "")
+    }
     /// Betiği öndeki sayfada çalıştırır.
     pub fn script(js: &str) {
         cmd(15, js)
@@ -325,6 +402,23 @@ pub enum Web {
     Url(String),
     /// WinKaroid'in başka yerinden açılan adres
     Open(String),
+}
+
+/// WinKaroid'den haberler
+#[derive(Clone, Debug, PartialEq)]
+pub enum Live {
+    /// Bulunulan yer; `Err`: 1 izin yok, 2 telefonun konumu kapalı
+    Place(Result<(String, f64, f64), u32>),
+    /// Seçilen ses: (adres, ad); adres "-" ise sessiz
+    Tone(String, String),
+    /// Alarm çalmaya başladı ya da sustu
+    Ring(bool),
+    /// Ana sayfadaki karosundan açıldı
+    Open(String),
+    /// Düzenleme sayfası seslendi: (başlık, yazı)
+    Page(String, String),
+    /// Düzenleme sayfası bellekten atıldı, yeniden açılmalı
+    Lost,
 }
 
 pub mod json;
@@ -456,6 +550,7 @@ pub trait App {
     fn got(&mut self, _id: u32, _r: Result<String, String>) {}
     /// Yayının durumu değişti
     fn radio(&mut self, _n: u32) {}
+    fn live(&mut self, _e: Live) {}
     /// İki parmakla büyütme: önceki ölçeğe oran
     fn pinch(&mut self, _k: f32) {}
 }
@@ -525,6 +620,25 @@ impl<A: App> Shell<A> {
                 return self.app.got(n, r);
             }
             31 => return self.app.radio(n),
+            16 => return self.app.live(Live::Lost),
+            17 => {
+                let (a, b) = s.split_once('\n').unwrap_or((&s, ""));
+                return self.app.live(Live::Page(a.into(), b.into()));
+            }
+            32 => {
+                let p: Vec<&str> = s.split(';').collect();
+                let at = |i: usize| p.get(i).and_then(|x| x.parse::<f64>().ok());
+                return self.app.live(Live::Place(match (at(1), at(2)) {
+                    (Some(a), Some(b)) => Ok((p[0].into(), a, b)),
+                    _ => Err(n),
+                }));
+            }
+            33 => {
+                let (a, b) = s.split_once('\n').unwrap_or((&s, ""));
+                return self.app.live(Live::Tone(a.into(), b.into()));
+            }
+            34 => return self.app.live(Live::Ring(n > 0)),
+            35 => return self.app.live(Live::Open(s)),
             _ => return self.news(k, n, s),
         };
         self.app.media(m);

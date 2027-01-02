@@ -114,6 +114,10 @@ impl App {
         if let Some(a) = self.roles.get(&k).and_then(|x| self.app(x)) {
             return &a.id;
         }
+        // Seçim yapılmadıysa önce WinKaroid'in kendi uygulaması; "-": telefonunki istenmiş
+        if let Some(a) = crate::live::ours(ROLES[k].1).filter(|_| self.roles.get(&k).is_none_or(|x| x != "-")).and_then(|x| self.app(x)) {
+            return &a.id;
+        }
         let kind = ROLES[k].0;
         if let Some(p) = self.defaults.get(&k) {
             // Aynı pakette birden çok simge olabilir (telefon + kişiler).
@@ -135,6 +139,9 @@ impl App {
             let t = self.all().find(|t| t.app() == Some(id));
             return t.and_then(|t| t.data.split('|').nth(2)).unwrap_or("Widget");
         }
+        if let Some((x, key)) = crate::live::mini_id(id).filter(|m| !m.1.is_empty()) {
+            return self.board(x, key).map_or("", |b| &b.title);
+        }
         match self.app(self.real(id)) {
             Some(a) => &a.label,
             None => role(id).map_or("", |k| l(ROLES[k].2, ROLES[k].3)),
@@ -150,10 +157,10 @@ impl App {
         let mut items = vec![Item {
             label: l("Telefonun varsayılanı", "Phone's default").into(),
             app: None,
-            on: !self.roles.contains_key(&k),
+            on: self.roles.get(&k).map_or(crate::live::ours(ROLES[k].1).is_none_or(|x| self.app(x).is_none()), |x| x == "-"),
             act: Do::Role(k, None),
         }];
-        items.extend(v.iter().map(|a| Item { label: a.label.clone(), app: Some(a.id.clone()), on: self.roles.contains_key(&k) && a.id == now, act: Do::Role(k, Some(a.id.clone())) }));
+        items.extend(v.iter().map(|a| Item { label: a.label.clone(), app: Some(a.id.clone()), on: self.roles.get(&k).is_none_or(|x| x != "-") && a.id == now, act: Do::Role(k, Some(a.id.clone())) }));
         self.choose(l(ROLES[k].2, ROLES[k].3), items);
     }
 
@@ -265,7 +272,7 @@ impl App {
                 let was = self.real(&format!("{ROLE}{}", ROLES[k].1)).to_string();
                 match id {
                     Some(id) => self.roles.insert(k, id),
-                    None => self.roles.remove(&k),
+                    None => self.roles.insert(k, "-".into()),
                 };
                 self.adopt(k, &was);
                 self.save();
@@ -276,6 +283,9 @@ impl App {
             Do::City(name, lat, lon) => {
                 self.actions.push(Action::Save("sehir", format!("{name}\t{lat}\t{lon}")));
                 self.city = Some((name, lat, lon));
+                // Elle seçilen şehir konumla değişmez.
+                (self.cfg.auto_place, self.placed) = (false, false);
+                self.save_cfg();
                 self.weather = None;
                 self.due[0] = 0;
                 self.live.tries[0] = 0;
@@ -502,6 +512,8 @@ impl App {
                 self.tend_update(now);
             }
             self.tend_hosts();
+            self.tend_place(now);
+            self.tend_shop(now);
         }
         let want = self.cfg.ime == 1 && self.typing();
         if want != self.ime_on {
@@ -769,7 +781,7 @@ impl App {
             W::World | W::Until | W::Title | W::Hello | W::Moon => self.open(Page::Tile(uid)),
             W::Now | W::Hours | W::Days | W::Sun | W::Air | W::Wear | W::TempCurve | W::RainBars => {
                 if self.city.is_none() {
-                    self.ask(Ask::City, String::new());
+                    self.need_city();
                 } else if self.cut_off() && self.weather.is_none() {
                     self.open(Page::Net);
                 } else {
@@ -779,6 +791,7 @@ impl App {
                     if self.due[0] - now > HOUR / 60 || self.weather.is_none() {
                         self.due[0] = now;
                     }
+                    self.launch_ours("hava", hit);
                 }
             }
             W::AiBrief => match self.ai_key() {
@@ -824,6 +837,9 @@ impl App {
                     _ => format!("r,{},{m}", now + m * 60_000),
                 });
             }
+            W::Notes => self.launch_ours("not", hit),
+            W::Radio if part == 1 => self.radio_toggle(),
+            W::Radio => self.launch_ours("radyo", hit),
             W::Note => self.ask(Ask::Note(uid), t.data),
             W::Todo => {
                 let mut v = widgets::todos(&t.data);
@@ -967,6 +983,8 @@ impl App {
             Flag::Percent => &mut c.percent,
             Flag::Nav => &mut c.nav,
             Flag::Hour12 => &mut c.hour12,
+            Flag::AutoPlace => &mut c.auto_place,
+            Flag::AutoApps => &mut c.auto_apps,
             Flag::Fahrenheit => &mut c.fahrenheit,
             Flag::Pack => &mut c.pack,
             Flag::Glyphs => &mut c.glyphs,
@@ -1240,6 +1258,7 @@ impl App {
                 self.rebuild();
             }
             Set::Role(k) => return self.choose_role(k),
+            Set::Perm(b) => return self.actions.push(Action::Perm(b)),
             Set::City => return self.ask(Ask::City, String::new()),
             Set::Hidden => {
                 let mut items: Vec<Item> = self
@@ -1261,11 +1280,11 @@ impl App {
                 // Kurulum isteyen widget'lar hemen sorar.
                 match w {
                     W::PhotoClock if self.photos.is_empty() => self.widget_tap(uid, 0, Hit::Tile(uid)),
-                    _ if widgets::needs_weather(w) && self.city.is_none() => self.ask(Ask::City, String::new()),
+                    _ if widgets::needs_weather(w) && self.city.is_none() => self.need_city(),
                     W::Note => self.ask(Ask::Note(uid), String::new()),
                     W::Link => self.ask(Ask::Link(uid), String::new()),
                     W::Tube => self.ask(Ask::Tube(uid), String::new()),
-                    W::Prayer | W::PrayerLeft if self.city.is_none() => self.ask(Ask::City, String::new()),
+                    W::Prayer | W::PrayerLeft if self.city.is_none() => self.need_city(),
                     W::Title => self.ask(Ask::Name(uid), String::new()),
                     W::Until => self.open(Page::Tile(uid)),
                     W::Contact => self.actions.push(Action::PickContact(uid)),
